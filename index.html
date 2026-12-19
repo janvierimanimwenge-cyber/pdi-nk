@@ -160,6 +160,7 @@ body.sup #view-sup{display:block}
       <div class="f">
         <label class="l" for="ctType">Type de contour</label>
         <select id="ctType"><option value="site">A) Site / Centre collectif</option><option value="bloc">B) Bloc</option></select>
+        <div id="ctOrdre" class="auto"></div>
         <label class="l" for="ctNom" style="margin-top:8px">Nom du site / centre collectif ou du bloc <span class="req">*</span></label>
         <input type="text" id="ctNom" maxlength="120" placeholder="Ex. Site Kanyaruchinya ou Bloc A">
         <button type="button" class="btn" id="bCtNew" style="margin-top:8px">➕ Créer ce contour</button>
@@ -177,6 +178,7 @@ body.sup #view-sup{display:block}
 
       <h3>Points d'intérêt</h3>
       <div class="f">
+        <div id="poiOrdre" class="auto" style="margin-bottom:6px"></div>
         <label class="l" for="poiType">Type de point</label>
         <select id="poiType"></select>
         <div id="poiPortesBox" style="margin-top:8px"><label class="l" for="poiPortes">Nombre de portes <span class="req">*</span></label><input type="number" id="poiPortes" inputmode="numeric" min="1" step="1"></div>
@@ -301,6 +303,8 @@ body.sup #view-sup{display:block}
     <label class="btn sec" for="fImport">📂 Importer CSV / GeoJSON</label>
     <input type="file" id="fImport" accept=".csv,.geojson,.json,text/csv,application/json" multiple class="hidden">
     <button type="button" class="btn sec" id="bSupClear">Vider les imports</button>
+    <button type="button" class="btn sec" id="bSupGeo">⬇️ GeoJSON (QGIS)</button>
+    <button type="button" class="btn sec" id="bSupKml">⬇️ KML (Google Earth)</button>
     <label style="display:flex;align-items:center;gap:6px;font-weight:700"><input type="checkbox" id="supOnlyAlert" style="width:22px;height:22px"> Alertes seulement</label>
     <label style="display:flex;align-items:center;gap:6px;font-weight:700"><input type="checkbox" id="supLocal" checked style="width:22px;height:22px"> Fiches de cet appareil</label>
   </div>
@@ -323,7 +327,7 @@ body.sup #view-sup{display:block}
 /* =========================================================
    CNR Nord-Kivu – Cartographie des sites PDI & évaluation MVE
    ========================================================= */
-const APP_VERSION = '2.0.0 (2026-12-19)';
+const APP_VERSION = '2.0.3 (2026-12-19)';
 const LS_FICHES = 'pdiNK_fiches_v1', LS_CUR = 'pdiNK_courante_v1', LS_CFG = 'pdiNK_config_v1';
 const ORG = 'Commission Nationale pour les Réfugiés (CNR) Nord-Kivu';
 const PREC_DEFAUT = 5;
@@ -561,6 +565,7 @@ function polyArea(pts) { // m², approximation locale suffisante à l'échelle d
   let s = 0; for (let i = 0; i < xy.length; i++) { const a = xy[i], b = xy[(i + 1) % xy.length]; s += a[0] * b[1] - b[0] * a[1]; }
   return Math.round(Math.abs(s) / 2);
 }
+function dansPolygone(pt, poly) { let dedans = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const yi = poly[i][0], xi = poly[i][1], yj = poly[j][0], xj = poly[j][1]; if (((yi > pt[0]) !== (yj > pt[0])) && (pt[1] < (xj - xi) * (pt[0] - yi) / (yj - yi) + xi)) dedans = !dedans; } return dedans; }
 function ctValide(c) { return c.points.length >= 4 && String(c.nom || '').trim() !== ''; }
 function siteContour(f) { return f.contours.find(c => c.type === 'site' && c.points.length >= 4) || null; }
 function siteCentre(f) {
@@ -791,9 +796,13 @@ function captureGPS(titre) {
 
 /* ---------------- contours et points d'intérêt ---------------- */
 function activeCt() { return cur.activeContour >= 0 ? cur.contours[cur.activeContour] : null; }
+function siteIdx() { return cur.contours.findIndex(c => c.type === 'site'); }
+function siteTermine() { const i = siteIdx(); return i >= 0 && cur.contours[i].points.length >= 4 && cur.activeContour !== i; }
 function creerContour() {
   const type = $('ctType').value; let nom = $('ctNom').value.trim();
   if (!nom && type === 'site') nom = cur.data.nom_site || '';
+  if (type === 'site' && siteIdx() >= 0) { toast('Cette fiche a déjà un contour de site. Un seul contour de site par fiche : utilisez « Reprendre » pour le compléter.', 'err'); return; }
+  if (type === 'bloc' && !siteTermine()) { toast("Les blocs se prennent après le contour du site : terminez d'abord le contour du site / centre collectif (minimum 4 points).", 'err'); return; }
   if (!nom) { toast('Donnez un nom au contour (nom du site / centre collectif ou du bloc).', 'err'); $('ctNom').focus(); return; }
   if (activeCt() && activeCt().points.length < 4 && !confirm(`Le contour « ${activeCt().nom} » n'a que ${activeCt().points.length} point(s) (minimum 4). Le laisser incomplet et en créer un nouveau ?`)) return;
   cur.contours.push({type, nom, points: []}); cur.activeContour = cur.contours.length - 1;
@@ -823,6 +832,7 @@ function majPoiForm() {
   $('poiAutreBox').classList.toggle('hidden', !T.autre);
 }
 async function ajouterPoi() {
+  if (!siteTermine()) { toast("Les points d'intérêt se prennent après le contour du site : terminez d'abord le contour du site / centre collectif (minimum 4 points).", 'err'); return; }
   const t = $('poiType').value, T = POI_TYPES[t];
   const poi = {type: t, etat: $('poiEtat').value, note: $('poiNote').value.trim()};
   if (T.portes) { const n = num($('poiPortes').value); if (!n || n < 1 || !Number.isInteger(n)) { toast('Indiquez le nombre de portes (nombre entier ≥ 1).', 'err'); return; } poi.portes = n; }
@@ -830,18 +840,36 @@ async function ajouterPoi() {
   if (T.autre) { const a = $('poiAutre').value.trim(); if (!a) { toast('Précisez le type de point (champ « Préciser le type »).', 'err'); return; } poi.autre = a; }
   try {
     const p = await captureGPS(`Point : ${T.l}`);
-    Object.assign(poi, {lat: p.lat, lng: p.lng, acc: p.acc});
+    Object.assign(poi, {lat: p.lat, lng: p.lng, acc: p.acc}, rattacher(p.lat, p.lng));
+    if (!poi.dans_site && !confirm(`Ce point est HORS du contour du site « ${poi.site} ». L'enregistrer quand même comme point desservant ce site (ex. forage voisin) ?`)) { toast('Point non enregistré.', 'err'); return; }
     cur.pois.push(poi);
     $('poiNote').value = ''; $('poiPortes').value = ''; $('poiAutre').value = '';
     drawAll(); refreshDerived(); touch();
-    toast(`✅ ${T.l} enregistré (± ${p.acc} m)`, 'ok');
+    toast(`✅ ${T.l} enregistré (± ${p.acc} m) – ${poi.bloc ? 'bloc « ' + poi.bloc + ' »' : poi.dans_site ? 'site, hors bloc' : 'hors du site'}`, 'ok');
   } catch (e) { toast(e.message, 'err'); }
+}
+function rattacher(lat, lng) {
+  const i = siteIdx(), site = i >= 0 ? cur.contours[i] : null;
+  const dans = site ? dansPolygone([lat, lng], site.points) : false;
+  const bloc = cur.contours.find(c => c.type === 'bloc' && c.points.length >= 3 && dansPolygone([lat, lng], c.points));
+  return {site: site ? site.nom : '', bloc: bloc ? bloc.nom : '', dans_site: dans};
 }
 function poiLabel(p) {
   const T = POI_TYPES[p.type] || POI_TYPES.autre;
   return p.type === 'autre' ? `Autre : ${p.autre || '?'}` : T.l + (p.sous ? ` – ${p.sous}` : '') + (p.portes ? ` – ${p.portes} porte(s)` : '');
 }
 function renderTab0Lists() {
+  const okBloc = siteTermine(), aSite = siteIdx() >= 0;
+  const optSite = $('ctType').querySelector('option[value=site]'), optBloc = $('ctType').querySelector('option[value=bloc]');
+  optSite.disabled = aSite; optBloc.disabled = !okBloc;
+  if (aSite && $('ctType').value === 'site' && okBloc) $('ctType').value = 'bloc';
+  if (!okBloc && $('ctType').value === 'bloc') $('ctType').value = 'site';
+  $('ctOrdre').textContent = !aSite ? "① Commencez par le contour du site / centre collectif. Les blocs se prendront ensuite."
+    : !okBloc ? '① Terminez le contour du site (minimum 4 points) avant de prendre les blocs.'
+    : '② Contour du site terminé : vous pouvez prendre les blocs.';
+  $('bCtNew').disabled = aSite && !okBloc;
+  $('bPoiGps').disabled = !okBloc;
+  $('poiOrdre').textContent = okBloc ? `Les points seront rattachés au site « ${cur.contours[siteIdx()].nom} » et, s'il y a lieu, à leur bloc.` : "Prenez d'abord le contour du site / centre collectif : les points d'intérêt y seront rattachés.";
   const c = activeCt();
   $('ctActive').classList.toggle('hidden', !c);
   if (c) $('ctActiveTxt').textContent = `Contour en cours : ${CT_LABEL[c.type]} « ${c.nom} » – ${c.points.length} point(s) ${c.points.length >= 4 ? '✅' : '(minimum 4)'}`;
@@ -855,7 +883,9 @@ function renderTab0Lists() {
   if (sc && ind) $('ctList').insertAdjacentHTML('beforeend', `<div class="small">Site : ≈ ${(polyArea(sc.points) / ind).toFixed(1).replace('.', ',')} m² par personne (repère Sphère pour un site : 45 m²/pers. tout compris).</div>`);
   $('poiList').innerHTML = cur.pois.length ? '<b>Points d\'intérêt enregistrés (' + cur.pois.length + ')</b>' + cur.pois.map((p, i) => {
     const T = POI_TYPES[p.type] || POI_TYPES.autre;
-    return `<div class="it"><span class="t">${T.e} ${esc(poiLabel(p))}</span> – <span style="color:${ETAT_COL[p.etat]};font-weight:800">${esc(p.etat)}</span>${p.note ? '<br>' + esc(p.note) : ''}<br><span class="small">${p.lat}, ${p.lng}${p.acc != null ? ' · ± ' + p.acc + ' m' : ''}</span><br><button type="button" class="btn red sm" data-delpoi="${i}">Supprimer</button></div>`;
+    const ra = rattacher(p.lat, p.lng); Object.assign(p, ra);
+    const ou = ra.bloc ? `Bloc « ${esc(ra.bloc)} »` : ra.dans_site ? 'Site, hors bloc' : (ra.site ? '<b style="color:#b00020">Hors du site</b>' : 'Aucun site');
+    return `<div class="it"><span class="t">${T.e} ${esc(poiLabel(p))}</span> · <span class="small">${ou}</span> – <span style="color:${ETAT_COL[p.etat]};font-weight:800">${esc(p.etat)}</span>${p.note ? '<br>' + esc(p.note) : ''}<br><span class="small">${p.lat}, ${p.lng}${p.acc != null ? ' · ± ' + p.acc + ' m' : ''}</span><br><button type="button" class="btn red sm" data-delpoi="${i}">Supprimer</button></div>`;
   }).join('') : '<div class="small">Aucun point d\'intérêt enregistré.</div>';
   document.querySelectorAll('.precMax').forEach(el => el.textContent = gpsMax());
 }
@@ -946,7 +976,7 @@ function flatten(f) {
   r.points_eau_nombre = P('eau').length; r.espaces_isolement_nombre = P('isolement').length;
   const accs = f.contours.flatMap(c => c.points.map(p => p[2])).concat(f.pois.map(p => p.acc)).filter(x => x != null);
   r.precision_gps_pire_m = accs.length ? Math.max(...accs) : '';
-  r.poi_json = f.pois.length ? JSON.stringify(f.pois.map(p => ({type: (POI_TYPES[p.type] || POI_TYPES.autre).l, precision_type: p.autre || '', type_point_eau: p.sous || '', portes: p.portes || '', etat: p.etat, note: p.note, lat: p.lat, lng: p.lng, precision_m: p.acc}))) : '';
+  r.poi_json = f.pois.length ? JSON.stringify(f.pois.map(p => ({site: p.site || '', bloc: p.bloc || '', dans_site: p.dans_site !== false, type: (POI_TYPES[p.type] || POI_TYPES.autre).l, precision_type: p.autre || '', type_point_eau: p.sous || '', portes: p.portes || '', etat: p.etat, note: p.note, lat: p.lat, lng: p.lng, precision_m: p.acc}))) : '';
   return r;
 }
 function csvCell(v) {
@@ -970,7 +1000,7 @@ function geojsonFC(list) {
     f.contours.filter(c => c.points.length >= 3).forEach(c => feats.push({type: 'Feature', geometry: {type: 'Polygon', coordinates: [ring(c.points)]},
       properties: {type_entite: c.type === 'site' ? 'contour' : 'bloc', uid_fiche: f.uid, id_fiche: r.id_fiche, nom_site: r.nom_site, nom_contour: c.nom, nb_points: c.points.length, valide: ctValide(c), superficie_m2: polyArea(c.points)}}));
     f.pois.forEach(p => feats.push({type: 'Feature', geometry: {type: 'Point', coordinates: [p.lng, p.lat]},
-      properties: {type_entite: 'poi', uid_fiche: f.uid, id_fiche: r.id_fiche, nom_site: r.nom_site, poi_type: (POI_TYPES[p.type] || POI_TYPES.autre).l, poi_precision: p.autre || '', type_point_eau: p.sous || '', portes: p.portes || '', poi_etat: p.etat, poi_note: p.note, precision_m: p.acc}}));
+      properties: {type_entite: 'poi', uid_fiche: f.uid, id_fiche: r.id_fiche, nom_site: r.nom_site, bloc: p.bloc || '', dans_site: p.dans_site !== false, poi_type: (POI_TYPES[p.type] || POI_TYPES.autre).l, poi_precision: p.autre || '', type_point_eau: p.sous || '', portes: p.portes || '', poi_etat: p.etat, poi_note: p.note, precision_m: p.acc}}));
   });
   return {type: 'FeatureCollection', features: feats};
 }
@@ -1023,11 +1053,19 @@ function qualityCheck(f) {
     if (c.points.length < 4) E.push(`Onglet 0 : contour « ${c.nom || 'sans nom'} » invalide (${c.points.length} point(s), minimum 4). Complétez-le ou supprimez-le.`);
     if (!String(c.nom || '').trim()) E.push('Onglet 0 : un contour n\'a pas de nom.');
   });
+  const sc0 = f.contours.find(c => c.type === 'site');
+  if (f.contours.filter(c => c.type === 'site').length > 1) E.push('Onglet 0 : plusieurs contours de site. Un seul contour de site par fiche.');
+  if (sc0 && sc0.points.length >= 3) f.contours.filter(c => c.type === 'bloc').forEach(b => {
+    const dehors = b.points.filter(p => !dansPolygone(p, sc0.points)).length;
+    if (dehors) W.push(`Onglet 0 : ${dehors} point(s) du bloc « ${b.nom} » sont hors du contour du site. Vérifiez les points.`);
+  });
   const max = gpsMax();
   const mauvais = f.contours.flatMap(c => c.points).filter(p => p[2] != null && p[2] > max).length + f.pois.filter(p => p.acc != null && p.acc > max).length;
   if (mauvais) W.push(`Onglet 0 : ${mauvais} point(s) GPS ont une précision supérieure à ${max} m.`);
   const lat = num(d.latitude), lng = num(d.longitude);
   if (lat != null && (lat < -2.95 || lat > 0.95 || lng < 27.1 || lng > 30.1)) W.push('Onglet 0 : le site semble situé hors du Nord-Kivu.');
+  const horsSite = f.pois.filter(p => p.dans_site === false).length;
+  if (horsSite) W.push(`Onglet 0 : ${horsSite} point(s) d'intérêt hors du contour du site (vérifier qu'ils desservent bien ce site).`);
   if (!f.pois.length) W.push("Onglet 0 : aucun point d'intérêt relevé (latrines, douches, points d'eau…).");
   const rn = num(d.reco_nombre), rf = num(d.reco_formes_mve);
   if (rn != null && rf != null && rf > rn) E.push('Section 3 : les RECO formés MVE dépassent le nombre total de RECO.');
@@ -1254,7 +1292,7 @@ async function applyUpdate() {
 }
 
 /* ---------------- supervision (PC) ---------------- */
-let map2 = null, supLy = null, imported = [];
+let map2 = null, supLy = null, poiSupLy = null, imported = [];
 function parseCSV(text) {
   text = text.replace(/^\uFEFF/, '');
   const first = text.split(/\r?\n/, 1)[0];
@@ -1292,7 +1330,8 @@ function importFiles(files) {
           });
           (gj.features || []).forEach(ft => {
             const p = ft.properties || {}, r = byId[p.uid_fiche || p.id_fiche];
-            if (r && (p.type_entite === 'contour' || p.type_entite === 'bloc')) (r._geoms = r._geoms || []).push({g: ft.geometry, t: p.type_entite});
+            if (r && (p.type_entite === 'contour' || p.type_entite === 'bloc')) (r._geoms = r._geoms || []).push({g: ft.geometry, t: p.type_entite, nom: p.nom_contour || ''});
+            if (r && p.type_entite === 'poi' && ft.geometry && ft.geometry.type === 'Point') (r._pois = r._pois || []).push({type: p.poi_type, precision_type: p.poi_precision, type_point_eau: p.type_point_eau, portes: p.portes, etat: p.poi_etat, note: p.poi_note, lng: ft.geometry.coordinates[0], lat: ft.geometry.coordinates[1]});
           });
         } else parseCSV(txt).forEach(r => { r._src = file.name; imported.push(r); added++; });
       } catch (e) { toast('Fichier illisible : ' + file.name, 'err'); }
@@ -1302,7 +1341,7 @@ function importFiles(files) {
   });
 }
 function supRows() {
-  const local = $('supLocal').checked ? allFiches().map(f => Object.assign(flatten(f), {_src: 'Cet appareil', _f: f})) : [];
+  const local = $('supLocal').checked ? allFiches().filter(f => !ficheVide(f)).map(f => Object.assign(flatten(f), {_src: 'Cet appareil', _f: f})) : [];
   const m = new Map();
   local.concat(imported).forEach(r => {
     const k = String(r.uid_fiche || r.id_fiche || Math.random());
@@ -1311,9 +1350,61 @@ function supRows() {
   });
   return [...m.values()].map(r => Object.assign(r, {_al: alertes(r), _lat: num(r.latitude), _lng: num(r.longitude), _ind: num(r.demo_total_individus), _men: num(r.total_menages)}));
 }
+function poiInfo(type) { const k = Object.keys(POI_TYPES).find(x => POI_TYPES[x].l === type || x === type); return POI_TYPES[k] || POI_TYPES.autre; }
+function rowGeo(r) {
+  const cts = [], pois = [];
+  try {
+    if (r._f) {
+      r._f.contours.forEach(c => cts.push({t: c.type === 'site' ? 'contour' : 'bloc', nom: c.nom, ll: c.points.map(p => [p[0], p[1]])}));
+      r._f.pois.forEach(p => pois.push({type: (POI_TYPES[p.type] || POI_TYPES.autre).l, precision_type: p.autre || '', type_point_eau: p.sous || '', portes: p.portes || '', etat: p.etat, note: p.note, lat: p.lat, lng: p.lng}));
+    } else {
+      if (r._geoms) r._geoms.forEach(x => { if (x.g && x.g.type === 'Polygon') cts.push({t: x.t, nom: x.nom, ll: x.g.coordinates[0].slice(0, -1).map(c => [c[1], c[0]])}); });
+      else if (r.contours_json) JSON.parse(r.contours_json).forEach(c => cts.push({t: /bloc/i.test(c.type) ? 'bloc' : 'contour', nom: c.nom, ll: (c.points || []).map(p => [num(p.lat), num(p.lng)])}));
+      else if (r.contour_site_geojson) { const g = JSON.parse(r.contour_site_geojson); cts.push({t: 'contour', nom: r.nom_site, ll: g.coordinates[0].slice(0, -1).map(c => [c[1], c[0]])}); }
+      if (r._pois) pois.push(...r._pois);
+      else if (r.poi_json) JSON.parse(r.poi_json).forEach(p => pois.push(Object.assign({}, p, {lat: num(p.lat), lng: num(p.lng)})));
+    }
+  } catch (e) {}
+  return {cts: cts.filter(c => c.ll.length >= 3 && c.ll.every(p => p[0] != null && p[1] != null)), pois: pois.filter(p => p.lat != null && p.lng != null)};
+}
+function poiTitre(p) { return p.type + (p.precision_type ? ' : ' + p.precision_type : '') + (p.type_point_eau ? ' – ' + p.type_point_eau : '') + (p.portes ? ' – ' + p.portes + ' porte(s)' : ''); }
+function supExportRows() { let rows = supRows(); if ($('supOnlyAlert').checked) rows = rows.filter(r => r._al.length); return rows; }
+function supExportGeo() {
+  const rows = supExportRows(); if (!rows.length) return toast('Aucun site à exporter.', 'err');
+  const feats = [];
+  rows.forEach(r => {
+    const g = rowGeo(r), base = {id_fiche: r.id_fiche || '', uid_fiche: r.uid_fiche || '', nom_site: r.nom_site || ''};
+    const props = {type_entite: 'site', alertes: r._al.join('; '), nb_alertes: r._al.length};
+    Object.keys(r).forEach(k => { if (!k.startsWith('_') && !['contours_json', 'contour_site_geojson', 'poi_json'].includes(k)) props[k] = r[k]; });
+    if (r._lat != null && r._lng != null) feats.push({type: 'Feature', geometry: {type: 'Point', coordinates: [r._lng, r._lat]}, properties: props});
+    g.cts.forEach(c => feats.push({type: 'Feature', geometry: {type: 'Polygon', coordinates: [c.ll.map(p => [p[1], p[0]]).concat([[c.ll[0][1], c.ll[0][0]]])]}, properties: Object.assign({type_entite: c.t, nom_contour: c.nom, superficie_m2: polyArea(c.ll)}, base)}));
+    g.pois.forEach(p => feats.push({type: 'Feature', geometry: {type: 'Point', coordinates: [p.lng, p.lat]}, properties: Object.assign({type_entite: 'poi', poi_type: p.type, poi_precision: p.precision_type || '', type_point_eau: p.type_point_eau || '', portes: p.portes || '', poi_etat: p.etat, poi_note: p.note || ''}, base)}));
+  });
+  download(`tableau_de_bord_CNR_NK_${fileStamp()}.geojson`, JSON.stringify({type: 'FeatureCollection', features: feats}, null, 1), 'application/geo+json');
+}
+function supExportKml() {
+  const rows = supExportRows(); if (!rows.length) return toast('Aucun site à exporter.', 'err');
+  let k = '<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Sites PDI – CNR Nord-Kivu</name>' +
+    '<Style id="ok"><IconStyle><color>ff2f7a0a</color></IconStyle></Style><Style id="al"><IconStyle><color>ff2000b0</color><scale>1.3</scale></IconStyle></Style>' +
+    '<Style id="poi"><IconStyle><scale>0.8</scale></IconStyle></Style>' +
+    '<Style id="contour"><LineStyle><color>ff6e3d0b</color><width>3</width></LineStyle><PolyStyle><color>406e3d0b</color></PolyStyle></Style>' +
+    '<Style id="bloc"><LineStyle><color>ff006cef</color><width>2</width></LineStyle><PolyStyle><color>30006cef</color></PolyStyle></Style>';
+  rows.forEach(r => {
+    const g = rowGeo(r);
+    k += `<Folder><name>${esc(r.nom_site || 'Site')} (${esc(r.id_fiche || 'non envoyée')})</name>`;
+    if (r._lat != null && r._lng != null) k += `<Placemark><name>${esc(r.nom_site || 'Site')}</name><styleUrl>#${r._al.length ? 'al' : 'ok'}</styleUrl><description><![CDATA[${esc(r.ville_territoire)} – ZS : ${esc(r.zone_sante)}<br>Ménages : ${esc(r.total_menages)} – Individus : ${esc(r.demo_total_individus)}<br>Alertes : ${esc(r._al.join(', ') || 'aucune')}]]></description><Point><coordinates>${r._lng},${r._lat},0</coordinates></Point></Placemark>`;
+    g.cts.forEach(c => k += `<Placemark><name>${esc((c.t === 'bloc' ? 'Bloc' : 'Site') + ' – ' + (c.nom || ''))}</name><styleUrl>#${c.t}</styleUrl><Polygon><outerBoundaryIs><LinearRing><coordinates>${c.ll.concat([c.ll[0]]).map(p => p[1] + ',' + p[0] + ',0').join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`);
+    g.pois.forEach(p => k += `<Placemark><name>${esc(poiTitre(p))} (${esc(p.etat)})</name><styleUrl>#poi</styleUrl><Point><coordinates>${p.lng},${p.lat},0</coordinates></Point></Placemark>`);
+    k += '</Folder>';
+  });
+  download(`tableau_de_bord_CNR_NK_${fileStamp()}.kml`, k + '</Document></kml>', 'application/vnd.google-earth.kml+xml');
+}
 function openSup() {
   document.body.classList.add('sup'); window.scrollTo(0, 0);
-  if (!map2 && typeof L !== 'undefined') { map2 = L.map('map2').setView([-1.0, 29.1], 8); tileLayer().addTo(map2); supLy = L.featureGroup().addTo(map2); }
+  if (!map2 && typeof L !== 'undefined') { map2 = L.map('map2').setView([-1.0, 29.1], 8); const plan = tileLayer().addTo(map2);
+    const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom: 19, attribution: 'Imagerie © Esri'});
+    supLy = L.featureGroup().addTo(map2); poiSupLy = L.layerGroup().addTo(map2);
+    L.control.layers({'Plan (OpenStreetMap)': plan, 'Satellite (Esri)': sat}, {"Points d'intérêt": poiSupLy}).addTo(map2); }
   setTimeout(() => { if (map2) map2.invalidateSize(); renderSup(true); }, 80);
 }
 function renderSup(fit) {
@@ -1329,16 +1420,16 @@ function renderSup(fit) {
     rows.map((r, i) => `<tr data-i="${i}"><td>${i + 1}</td><td><b>${esc(r.nom_site)}</b><br><span class="small">${esc(r.id_fiche || 'non envoyée')}</span></td><td>${esc(r.ville_territoire)} · ${esc(r.zone_sante)}</td><td>${r._men ?? '–'}</td><td>${r._ind ?? '–'}</td><td>${r._al.map(x => `<span class="badge b-alerte">${esc(x)}</span>`).join('') || '–'}</td><td>${esc(r.date_enquete)}</td><td class="small">${esc(r._src)}</td></tr>`).join('');
   $('supTable').querySelectorAll('tr[data-i]').forEach(tr => tr.onclick = () => { const r = rows[+tr.dataset.i]; if (map2 && r._lat != null) { map2.setView([r._lat, r._lng], 17); window.scrollTo({top: $('map2').offsetTop - 70, behavior: 'smooth'}); } });
   if (!map2) return;
-  supLy.clearLayers();
+  supLy.clearLayers(); poiSupLy.clearLayers();
   rows.forEach(r => {
     const coul = r._al.length ? '#b00020' : '#0b3d6e';
-    const geoms = [];
-    if (r._f) r._f.contours.filter(c => c.points.length >= 3).forEach(c => geoms.push({g: {type: 'Polygon', coordinates: [ring(c.points)]}, t: c.type === 'site' ? 'contour' : 'bloc'}));
-    else if (r._geoms) geoms.push(...r._geoms);
-    else {
-      try { if (r.contours_json) JSON.parse(r.contours_json).forEach(c => { if (c.points && c.points.length >= 3) geoms.push({g: {type: 'Polygon', coordinates: [ring(c.points.map(p => [p.lat, p.lng]))]}, t: /bloc/i.test(c.type) ? 'bloc' : 'contour'}); }); else if (r.contour_site_geojson) geoms.push({g: JSON.parse(r.contour_site_geojson), t: 'contour'}); } catch (e) {}
-    }
-    geoms.forEach(x => L.geoJSON(x.g, {style: {color: x.t === 'bloc' ? '#ef6c00' : coul, weight: x.t === 'bloc' ? 1.5 : 2.5, fillOpacity: .1}}).addTo(supLy));
+    const g = rowGeo(r);
+    g.cts.forEach(c => L.polygon(c.ll, {color: c.t === 'bloc' ? '#ef6c00' : coul, weight: c.t === 'bloc' ? 1.5 : 2.5, fillOpacity: .1}).bindTooltip(`${c.t === 'bloc' ? 'Bloc' : 'Site'} : ${esc(c.nom || '')}`).addTo(supLy));
+    g.pois.forEach(p => {
+      const T = poiInfo(p.type);
+      const icon = L.divIcon({className: '', html: `<div class="poi-ic" style="width:26px;height:26px;font-size:13px;border-width:3px;border-color:${ETAT_COL[p.etat] || '#000'}">${T.e}</div>`, iconSize: [26, 26], iconAnchor: [13, 13]});
+      L.marker([p.lat, p.lng], {icon}).bindPopup(`<b>${esc(poiTitre(p))}</b><br>État : ${esc(p.etat)}<br>${esc(r.nom_site)}${p.note ? '<br>' + esc(p.note) : ''}`).addTo(poiSupLy);
+    });
     if (r._lat == null || r._lng == null) return;
     const n = r._al.length;
     const icon = L.divIcon({className: '', html: `<div class="sv-ic" style="background:${n ? '#b00020' : '#0a7a2f'}">${n ? '!' + n : '✓'}</div>`, iconSize: [28, 28], iconAnchor: [14, 14]});
@@ -1391,6 +1482,7 @@ function bind() {
     if (ds.delpoi != null && confirm("Supprimer ce point d'intérêt ?")) { cur.pois.splice(+ds.delpoi, 1); drawAll(); refreshDerived(); touch(); }
     if (ds.ctedit != null) { cur.activeContour = +ds.ctedit; renderTab0Lists(); drawAll(); touch(); }
     if (ds.ctren != null) { const c = cur.contours[+ds.ctren]; const n = prompt('Nouveau nom du contour :', c.nom); if (n != null && n.trim()) { c.nom = n.trim(); drawAll(); touch(); } }
+    if (ds.ctdel != null && cur.contours[+ds.ctdel].type === 'site' && cur.contours.some(c => c.type === 'bloc')) { toast('Supprimez d\'abord les blocs : ils dépendent du contour du site.', 'err'); return; }
     if (ds.ctdel != null && confirm(`Supprimer le contour « ${cur.contours[+ds.ctdel].nom} » et tous ses points ?`)) {
       const i = +ds.ctdel; cur.contours.splice(i, 1);
       if (cur.activeContour === i) cur.activeContour = -1; else if (cur.activeContour > i) cur.activeContour--;
@@ -1419,6 +1511,7 @@ function bind() {
   $('bSupBack').onclick = closeSup;
   $('fImport').onchange = e => { if (e.target.files.length) importFiles(e.target.files); e.target.value = ''; };
   $('bSupClear').onclick = () => { imported = []; renderSup(true); };
+  $('bSupGeo').onclick = supExportGeo; $('bSupKml').onclick = supExportKml;
   $('supOnlyAlert').onchange = () => renderSup(true); $('supLocal').onchange = () => renderSup(true);
   window.addEventListener('online', () => { netState(); checkUpdate(false); }); window.addEventListener('offline', netState);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persist(); });
