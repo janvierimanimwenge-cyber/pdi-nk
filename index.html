@@ -190,9 +190,24 @@ body.sup #view-sup{display:block}
         <input type="text" id="cfgEnq">
         <label class="l" for="cfgOrg" style="margin-top:8px">Organisation par défaut</label>
         <input type="text" id="cfgOrg">
+        <label class="l" for="cfgCode" style="margin-top:8px">… ou coller le lien de configuration reçu du superviseur</label>
+        <input type="text" id="cfgCode" placeholder="https://…#config=…">
+        <button type="button" class="btn sec sm" id="bCfgCode" style="margin-top:6px">✔️ Appliquer le lien</button>
         <div class="bar" style="margin-top:8px">
           <button type="button" class="btn sec" id="bCfgSave">💾 Enregistrer les paramètres</button>
           <button type="button" class="btn sec" id="bCfgTest">🔌 Tester la connexion</button>
+        </div>
+      </div>
+
+      <h3>Superviseur : configurer les téléphones des enquêteurs</h3>
+      <div class="f">
+        <div class="aide" style="margin-bottom:6px">Renseignez d'abord l'URL, le jeton et l'organisation ci-dessus, puis générez le code. Chaque enquêteur scanne le QR avec l'appareil photo de son téléphone : l'URL, le jeton et l'organisation se remplissent tout seuls. Le nom de l'enquêteur reste à saisir sur chaque téléphone.</div>
+        <button type="button" class="btn" id="bCfgShare">📤 Générer le QR / lien de configuration</button>
+        <div id="cfgShare" class="hidden" style="margin-top:8px">
+          <div id="cfgQr" style="background:#fff;display:inline-block;padding:6px"></div>
+          <input type="text" id="cfgLink" readonly style="margin-top:6px">
+          <button type="button" class="btn sec sm" id="bCfgCopy">📋 Copier le lien</button>
+          <div class="note" style="margin-top:8px">Ce code contient le jeton d'accès à la base. Montrez le QR en séance de configuration ; ne le publiez pas dans un groupe ouvert. Si un téléphone est perdu, changez le jeton dans Code.gs et regénérez le code.</div>
         </div>
       </div>
 
@@ -240,7 +255,7 @@ body.sup #view-sup{display:block}
    PDI Nord-Kivu – Cartographie des sites & évaluation MVE
    Fichier unique. Données stockées dans le téléphone (localStorage).
    ========================================================= */
-const APP_VERSION = '1.0.0 (2026-12-19)';
+const APP_VERSION = '1.1.0 (2026-12-19)';
 const LS_FICHES = 'pdiNK_fiches_v1', LS_CUR = 'pdiNK_courante_v1', LS_CFG = 'pdiNK_config_v1';
 const ONP = ['Oui', 'Non', 'Ne sait pas'], ON = ['Oui', 'Non'];
 const NK_BBOX = {latMin: -2.95, latMax: 0.95, lngMin: 27.1, lngMax: 30.1}; // emprise approximative Nord-Kivu (contrôle de vraisemblance)
@@ -936,6 +951,39 @@ function saveCfg(silent) {
   if (!silent) toast('Paramètres enregistrés.', 'ok');
 }
 
+
+/* ---------------- configuration partagée (QR / lien) ---------------- */
+function b64urlEnc(o) { return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function b64urlDec(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return JSON.parse(decodeURIComponent(escape(atob(s)))); }
+function applyConfigCode(str) {
+  try {
+    const m = String(str || '').match(/config=([A-Za-z0-9_-]+)/); if (!m) throw new Error('code');
+    const o = b64urlDec(m[1]);
+    if (!o.u || !/^https:\/\/script\.google\.com\//.test(o.u)) throw new Error('url');
+    cfg = Object.assign({}, cfg, {url: o.u, token: o.t || '', organisation: o.o || cfg.organisation || ''});
+    localStorage.setItem(LS_CFG, JSON.stringify(cfg));
+    if (cfg.organisation && !cur.data.organisation) { cur.data.organisation = cfg.organisation; persist(); fillForm(); }
+    renderTab10();
+    toast('✅ Téléphone configuré. Saisissez votre nom d\'enquêteur puis testez la connexion.', 'ok');
+    return true;
+  } catch (e) { toast('Lien de configuration invalide.', 'err'); return false; }
+}
+function loadScript(src, integrity) {
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; if (integrity) { s.integrity = integrity; s.crossOrigin = 'anonymous'; } s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+}
+async function shareConfig() {
+  saveCfg(true);
+  if (!cfg.url) return toast("Renseignez d'abord l'URL de la Web App.", 'err');
+  const base = location.href.split('#')[0].split('?')[0];
+  const link = base + '#config=' + b64urlEnc({u: cfg.url, t: cfg.token || '', o: cfg.organisation || ''});
+  $('cfgLink').value = link; $('cfgShare').classList.remove('hidden');
+  try {
+    if (typeof qrcode === 'undefined') await loadScript('https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js', 'sha256-GK45n4EYK8nekW6cd7GV3yDMWNby1VpisIWimfG/F4A=');
+    const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
+    $('cfgQr').innerHTML = qr.createSvgTag({cellSize: 5, margin: 4});
+  } catch (e) { $('cfgQr').innerHTML = '<div class="small">QR indisponible (pas de réseau). Utilisez le lien ci-dessous.</div>'; }
+}
+
 /* ---------------- supervision (PC) ---------------- */
 let map2 = null, supLy = null, imported = [];
 function parseCSV(text) {
@@ -1098,7 +1146,10 @@ function bind() {
   $('bValider').onclick = valider; $('bNouvelle').onclick = nouvelle; $('bEnvoyer').onclick = envoyer;
   $('bCsv').onclick = exportCSV; $('bGeo').onclick = exportGeo; $('bKml').onclick = exportKML; $('bBackup').onclick = backup;
   $('fRestore').onchange = e => { if (e.target.files[0]) restore(e.target.files[0]); e.target.value = ''; };
-  $('bCfgSave').onclick = () => saveCfg(false); $('bCfgTest').onclick = testConn;
+  $('bCfgSave').onclick = () => saveCfg(false);
+  $('bCfgCode').onclick = () => { if (applyConfigCode($('cfgCode').value)) $('cfgCode').value = ''; };
+  $('bCfgShare').onclick = shareConfig;
+  $('bCfgCopy').onclick = () => { const el = $('cfgLink'); el.select(); (navigator.clipboard ? navigator.clipboard.writeText(el.value) : Promise.reject()).then(() => toast('Lien copié.', 'ok')).catch(() => { document.execCommand('copy'); toast('Lien copié.', 'ok'); }); }; $('bCfgTest').onclick = testConn;
   $('btnSup').onclick = () => document.body.classList.contains('sup') ? closeSup() : openSup();
   $('bSupBack').onclick = closeSup;
   $('fImport').onchange = e => { if (e.target.files.length) importFiles(e.target.files); e.target.value = ''; };
@@ -1115,6 +1166,7 @@ function closeSup() { document.body.classList.remove('sup'); go(curTab); }
 renderForm(); loadAll(); bind(); fillForm(); netState(); refreshCounters();
 $('ver').textContent = APP_VERSION;
 let startTab = 0; try { startTab = +(sessionStorage.getItem('pdiNK_tab') || 0); } catch (e) {}
+if (/[#&]config=/.test(location.hash)) { const h = location.hash; history.replaceState(null, '', location.href.split('#')[0]); if (applyConfigCode(h)) startTab = 10; }
 go(startTab); stickTabs();
 setupPWA();
 window.addEventListener('DOMContentLoaded', () => { initMap(); drawAll(true); if (curTab === 0 && map) map.invalidateSize(); });
