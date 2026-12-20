@@ -38,6 +38,7 @@ h3{font-size:17px;margin:16px 0 6px}
 .f{margin:0 0 14px;padding:10px;border:1px solid #c9d3dd;border-radius:10px;background:#fff}
 .f>label.l,.f>.l,label.l{display:block;font-weight:700;margin-bottom:6px}
 .req{color:var(--err)}
+.f.manque{border:3px solid var(--err);background:#fff5f5}
 .aide{font-size:13px;color:var(--mut);margin-top:4px}
 .auto{font-size:13px;color:var(--p);font-weight:700;margin-top:4px}
 input[type=text],input[type=number],input[type=date],input[type=url],input[type=password],textarea,select{width:100%;font-size:17px;padding:10px;border:2px solid var(--bd);border-radius:8px;background:#fff;color:#000;min-height:48px}
@@ -327,7 +328,7 @@ body.sup #view-sup{display:block}
 /* =========================================================
    CNR Nord-Kivu – Cartographie des sites PDI & évaluation MVE
    ========================================================= */
-const APP_VERSION = '2.0.3 (2026-12-19)';
+const APP_VERSION = '2.1.0 (2026-12-20)';
 const LS_FICHES = 'pdiNK_fiches_v1', LS_CUR = 'pdiNK_courante_v1', LS_CFG = 'pdiNK_config_v1';
 const ORG = 'Commission Nationale pour les Réfugiés (CNR) Nord-Kivu';
 const PREC_DEFAUT = 5;
@@ -341,6 +342,7 @@ const VILLES_TERR = [
 ];
 const VT_LABEL = Object.fromEntries(VILLES_TERR);
 
+const BESOINS_URGENTS = ['Eau potable', 'Hygiène et assainissement (latrines, douches)', 'Santé / soins médicaux', 'Riposte MVE (isolement, PCI, référencement)', 'Nourriture', 'Abris', 'Articles ménagers essentiels (BNA)', 'Protection / sécurité', 'Éducation', 'Documentation civile', 'Moyens de subsistance', 'Autre (préciser)'];
 const SOURCES_EAU = ['Forage/Pompe', 'Borne-fontaine', 'Puits protégé', 'Puits non protégé/Rivière', 'Camion-citerne'];
 const POI_TYPES = {
   latrine: {l: 'Latrines', e: '🚽', c: '#1e5bd8', portes: true},
@@ -366,11 +368,11 @@ const SECTIONS = [
   {k: 'nom_site', l: 'Nom du site / centre collectif', t: 'text', req: true},
   {k: 'ville_territoire', l: 'Ville / Territoire', t: 'select', req: true, o: VILLES_TERR},
   {k: 'commune_chefferie', l: 'Commune / Chefferie', t: 'text'},
-  {k: 'quartier_groupement', l: 'Quartier / Groupement', t: 'text'},
-  {k: 'avenue_village', l: 'Avenue / Village', t: 'text'},
+  {k: 'quartier_groupement', l: 'Quartier / Groupement', t: 'text', opt: true},
+  {k: 'avenue_village', l: 'Avenue / Village', t: 'text', opt: true},
   {k: 'zone_sante', l: 'Zone de Santé', t: 'text', req: true},
   {k: 'aire_sante', l: 'Aire de Santé', t: 'text'},
-  {k: 'code_site_cccm', l: 'Code CCCM du site (s\'il existe)', t: 'text'},
+  {k: 'code_site_cccm', l: 'Code CCCM du site (s\'il existe)', t: 'text', opt: true},
   {k: 'enqueteur', l: 'Enquêteur', t: 'text', req: true},
   {k: 'organisation', l: 'Organisation', t: 'text', ro: true, fixe: ORG},
   {k: 'source_info', l: "Source d'information", t: 'checks', o: ['Gestionnaire du site', 'Chef communautaire / Comité PDI', 'RECO / Point focal santé', 'Autorité locale', 'Autre']},
@@ -384,7 +386,7 @@ const SECTIONS = [
   {k: 'demo', t: 'demo', l: 'Population estimée par âge et par sexe'},
   {k: 'provenance', l: 'Provenance principale (Zones / Aires de santé)', t: 'text'},
   {k: 'arrivees_zone_mve', l: 'Arrivées depuis une aire de santé avec cas actif MVE ?', t: 'radio', o: ONP},
-  {k: 'pbs', l: 'Personnes à besoins spécifiques présentes', t: 'checks', o: ['Femmes enceintes/allaitantes', 'Enfants non accompagnés', 'Handicap', 'Âgées isolées', 'Survivants/guéris MVE']},
+  {k: 'pbs', l: 'Personnes à besoins spécifiques présentes', t: 'checks', excl: 'Aucune', o: ['Femmes enceintes/allaitantes', 'Enfants non accompagnés', 'Enfants chefs de ménage', 'Handicap', 'Âgées isolées', 'Survivants/guéris MVE', 'Aucune']},
   {k: 'tendance_mouvements', l: 'Tendance des mouvements (7 derniers jours)', t: 'radio', o: ['Nouvelles arrivées', 'Départs / Retours', 'Stable']}
  ]},
  {n: 3, titre: '3. Gestion du site (CCCM) et coordination de la riposte MVE', champs: [
@@ -413,6 +415,7 @@ const SECTIONS = [
  ]},
  {n: 5, titre: '5. Santé, surveillance, soupçons / décès certifiés et référencement MVE', conf: true, champs: [
   {k: 'fosa_reference', l: 'FOSA / structure de santé de référence la plus proche', t: 'text'},
+  {k: 'distance_fosa_m', l: 'Distance entre le site et la FOSA la plus proche (mètres)', t: 'number'},
   {k: 'soupcons_mve', l: 'Présence de soupçons / cas suspects MVE (7 derniers jours)', t: 'radio', o: ONP},
   {k: 'soupcons_nombre', l: 'Nombre de soupçons', t: 'number', si: {k: 'soupcons_mve', v: 'Oui'}},
   {k: 'alerte_transmise', l: 'Alerte transmise', t: 'radio', o: ON, si: {k: 'soupcons_mve', v: 'Oui'}},
@@ -425,10 +428,10 @@ const SECTIONS = [
   {k: 'espace_isolement', l: "Espace d'isolement temporaire", t: 'radio', o: ON},
   {k: 'numero_alerte_connu', l: "Numéro d'alerte connu", t: 'radio', o: ON},
   {k: 'circuit_referencement', l: 'Circuit de référencement clair et opérationnel', t: 'radio', o: ['Oui complet et opérationnel', 'Partiellement fonctionnel / irrégulier', 'Non / inexistant']},
-  {k: 'maillons_circuit', l: 'Maillons opérationnels du circuit', t: 'checks', o: ['Alerte RECO/numéro vert', 'Isolement/triage', 'Transport/ambulance', 'CTE/FOSA', 'Équipe EDS']},
-  {k: 'delai_transfert', l: 'Délai moyen de transfert / prise en charge', t: 'text', aide: 'Ex. « 3 à 6 heures »'},
-  {k: 'blocages_referencement', l: "Blocages / goulots d'étranglement", t: 'textarea'},
-  {k: 'autres_problemes_sante', l: 'Autres problèmes de santé (3 maximum)', t: 'checks', max: 3, o: ['Paludisme', 'Diarrhées', 'IRA', 'Peau', 'Traumatismes', 'Psychologique']}
+  {k: 'maillons_circuit', l: 'Maillons opérationnels du circuit', t: 'checks', excl: 'Aucun maillon opérationnel', o: ['Alerte RECO/numéro vert', 'Isolement/triage', 'Transport/ambulance', 'CTE/FOSA', 'Équipe EDS', 'Aucun maillon opérationnel']},
+  {k: 'delai_transfert_h', l: 'Délai moyen de transfert / prise en charge (heures)', t: 'number', step: '0.5', aide: 'En heures. Ex. 1,5 pour une heure et demie.', si: {k: 'circuit_referencement', v: 'Non / inexistant', not: true}},
+  {k: 'blocages_referencement', l: "Blocages / goulots d'étranglement", t: 'textarea', opt: true},
+  {k: 'autres_problemes_sante', l: 'Autres problèmes de santé (3 maximum)', t: 'checks', max: 3, excl: 'Aucun', o: ['Paludisme', 'Diarrhées', 'IRA', 'Peau', 'Traumatismes', 'Psychologique', 'Aucun']}
  ]},
  {n: 6, titre: '6. CREC (engagement communautaire), protection et psychosocial', conf: true, champs: [
   {k: 'acceptation_riposte', l: 'Acceptation des équipes de riposte MVE', t: 'radio', o: ['Bonne', 'Mitigée / méfiance', 'Réticence forte / hostilité']},
@@ -438,28 +441,48 @@ const SECTIONS = [
   {k: 'soutien_psychosocial', l: 'Soutien psychosocial disponible', t: 'radio', o: ON},
   {k: 'securite_jour', l: 'Sécurité dans le site – le jour', t: 'radio', o: ['Bon', 'Moyen', 'Faible']},
   {k: 'securite_nuit', l: 'Sécurité dans le site – la nuit', t: 'radio', o: ['Bon', 'Moyen', 'Faible']},
-  {k: 'risques_protection', l: 'Risques de protection (sans noms)', t: 'checks', o: ['Vols/Banditisme', 'Tensions hôte', 'VBG', 'Stigmatisation MVE', 'Travail des enfants', 'Perte de documents']}
+  {k: 'risques_protection', l: 'Risques de protection (sans noms)', t: 'checks', excl: 'Aucun risque signalé', o: ['Vols/Banditisme', 'Tensions hôte', 'VBG', 'Stigmatisation MVE', 'Travail des enfants', 'Perte de documents', 'Aucun risque signalé']}
  ]},
  {n: 7, titre: '7. Abris, BNA et sécurité alimentaire', champs: [
   {k: 'etat_abris', l: 'État général des abris', t: 'radio', o: ['Bon', 'Moyennement endommagé', 'Gravement endommagé']},
-  {k: 'surpopulation', l: 'Surpopulation (< 3,5 m² couverts par personne)', t: 'radio', o: ON},
+  {k: 'abris_nombre', l: "Nombre d'abris disponibles", t: 'number'},
+  {k: 'abri_surface_m2', l: "Superficie moyenne d'un abri (m²) – facultatif", t: 'number', step: '0.5', opt: true, aide: "Permet de calculer l'espace couvert par personne."},
+  {k: 'densite_m2_par_personne', l: 'Superficie du site par personne (m²)', t: 'number', ro: true, auto: "Superficie du contour du site ÷ nombre d'individus. Repère Sphère : au moins 45 m² par personne (espaces communs compris)."},
+  {k: 'personnes_par_abri', l: 'Nombre moyen de personnes par abri', t: 'number', ro: true, auto: "Nombre d'individus ÷ nombre d'abris."},
+  {k: 'menages_par_abri', l: 'Nombre moyen de ménages par abri', t: 'number', ro: true, auto: "Nombre de ménages ÷ nombre d'abris (plus d'un ménage par abri = surpopulation)."},
+  {k: 'm2_couverts_par_personne', l: 'Espace couvert par personne (m²)', t: 'number', ro: true, auto: "Abris × superficie moyenne ÷ individus. Repère Sphère : au moins 3,5 m² couverts par personne."},
+  {k: 'surpopulation', l: 'Surpopulation', t: 'radio', o: ON, auto: 'Cochée automatiquement dès que les données ci-dessus le permettent. Sélection manuelle seulement si le calcul est impossible.'},
+  {k: 'surpopulation_criteres', l: 'Critères de surpopulation atteints', t: 'text', ro: true},
   {k: 'besoins_bna', l: 'Besoins BNA prioritaires (3 maximum)', t: 'checks', max: 3, o: ['Kits hygiène/chlore/savon', 'Bâches', 'Nattes/Matelas', 'Couvertures', 'Kits cuisine', 'Lampes', 'Moustiquaires']},
   {k: 'source_nourriture', l: 'Source principale de nourriture', t: 'radio', o: ['Aide humanitaire', 'Achats', 'Solidarité', 'Cueillette/Agri']},
   {k: 'repas_jour', l: 'Nombre de repas par jour (adultes)', t: 'radio', o: ['3', '2', '1', '<1']},
   {k: 'marche_local', l: 'Marché local fonctionnel', t: 'radio', o: ['Oui', 'Oui mais prix en forte hausse', 'Non']}
  ]},
  {n: 8, titre: '8. Éducation', champs: [
-  {k: 'acces_ecole', l: "Accès à l'école des enfants de 6 à 17 ans", t: 'radio', o: ['La majorité', 'Quelques-uns', 'Aucun']},
+  {k: 'enfants_6_17_total', l: "Nombre total d'enfants âgés de 6 à 17 ans sur le site", t: 'number'},
+  {k: 'enfants_scolarises', l: "Nombre d'enfants scolarisés", t: 'number'},
+  {k: 'enfants_non_scolarises', l: "Nombre d'enfants non scolarisés", t: 'number', ro: true, auto: 'Calculé automatiquement : total − scolarisés.'},
+  {k: 'taux_scolarisation_pct', l: 'Taux de scolarisation (%)', t: 'number', ro: true, auto: 'Calculé automatiquement : scolarisés ÷ total.'},
+  {k: 'enfants_abandon', l: "Nombre d'enfants ayant abandonné l'école depuis le déplacement", t: 'number'},
+  {k: 'frequentation_scolaire', l: 'Fréquentation scolaire régulière', t: 'radio', o: ['Régulière', 'Irrégulière', 'Rare ou nulle', 'Sans objet (aucun enfant scolarisé)']},
+  {k: 'distance_ecole_m', l: "Distance moyenne entre le site et l'école la plus proche (mètres)", t: 'number'},
+  {k: 'barrieres_scolarisation', l: 'Principales barrières à la scolarisation', t: 'checks', excl: 'Aucune barrière signalée', o: ['Frais scolaires / minerval', 'Manque de documents scolaires', 'Distance / insécurité sur le trajet', 'Travail des enfants', 'Manque de fournitures / uniformes', 'Écoles occupées ou détruites', 'Mariage / grossesse précoce', 'Handicap non pris en charge', 'Autre', 'Aucune barrière signalée']},
+  {k: 'barrieres_autre', l: 'Autre barrière (préciser)', t: 'text', si: {k: 'barrieres_scolarisation', v: 'Autre'}},
+  {k: 'infrastructures_scolaires', l: 'Disponibilité des infrastructures scolaires', t: 'radio', o: ['Suffisantes et fonctionnelles', 'Insuffisantes (classes surchargées)', 'Endommagées / occupées', 'Inexistantes à proximité']},
+  {k: 'protection_inclusion', l: "Existence de dispositifs de protection et d'inclusion scolaire", t: 'checks', excl: 'Aucun dispositif', o: ["Enseignants formés à l'appui psychosocial", 'Mécanisme de signalement des abus', 'Prise en charge des enfants handicapés', 'Exemption ou appui aux frais scolaires', 'Cantine scolaire', 'Toilettes séparées filles / garçons', 'Aucun dispositif']},
+  {k: 'besoins_educatifs', l: 'Principaux besoins éducatifs des enfants (3 maximum)', t: 'checks', max: 3, o: ['Prise en charge des frais scolaires', 'Kits scolaires / fournitures', 'Uniformes', "Salles de classe / espaces temporaires d'apprentissage", 'Enseignants supplémentaires', 'Cours de rattrapage', 'Documents scolaires', 'Cantine scolaire', 'Appui psychosocial', 'Autre']},
+  {k: 'besoins_educatifs_autre', l: 'Autre besoin éducatif (préciser)', t: 'text', si: {k: 'besoins_educatifs', v: 'Autre'}},
   {k: 'dlm_ecole', l: "L'école fréquentée par les enfants du site dispose-t-elle de dispositifs de lavage des mains (DLM) fonctionnels ?", t: 'radio', o: ['Oui', 'Non', 'Sans objet (aucun enfant scolarisé)']},
   {k: 'eae', l: 'Espace Ami des Enfants (EAE) sur le site', t: 'radio', o: ON}
  ]},
  {n: 9, titre: '9. Synthèse des besoins prioritaires et alertes immédiates', champs: [
   {k: 'alertes_auto', t: 'alertbox'},
-  {k: 'besoin_1', l: 'Besoin urgent n° 1', t: 'text'},
-  {k: 'besoin_2', l: 'Besoin urgent n° 2', t: 'text'},
-  {k: 'besoin_3', l: 'Besoin urgent n° 3', t: 'text'},
-  {k: 'alertes_urgentes', l: 'Alertes MVE / soupçons / décès certifiés / référencement / sécurité à remonter en urgence', t: 'textarea', aide: "Rappel : une alerte MVE se transmet IMMÉDIATEMENT par le circuit officiel (numéro vert / équipe de surveillance de la ZS). Cette fiche ne remplace pas ce circuit."},
-  {k: 'observations', l: "Observations générales de l'enquêteur", t: 'textarea'}
+  {k: 'besoin_1', l: 'Besoin urgent prioritaire n° 1', t: 'select', o: BESOINS_URGENTS},
+  {k: 'besoin_2', l: 'Besoin urgent prioritaire n° 2', t: 'select', o: BESOINS_URGENTS},
+  {k: 'besoin_3', l: 'Besoin urgent prioritaire n° 3', t: 'select', o: BESOINS_URGENTS},
+  {k: 'besoin_autre', l: 'Autre besoin urgent (préciser)', t: 'text', si: {k: ['besoin_1', 'besoin_2', 'besoin_3'], v: 'Autre (préciser)'}},
+  {k: 'alertes_urgentes', l: 'Alertes MVE / soupçons / décès certifiés / référencement / sécurité à remonter en urgence', t: 'textarea', opt: true, aide: "Rappel : une alerte MVE se transmet IMMÉDIATEMENT par le circuit officiel (numéro vert / équipe de surveillance de la ZS). Cette fiche ne remplace pas ce circuit."},
+  {k: 'observations', l: "Observations générales de l'enquêteur", t: 'textarea', opt: true}
  ]}
 ];
 const FIELD = {};
@@ -595,14 +618,51 @@ function computeAuto(f) {
   const lat = f.pois.filter(p => p.type === 'latrine');
   if (lat.length) d.latrines_nombre = String(lat.filter(p => p.etat === 'Fonctionnel').reduce((s, p) => s + (num(p.portes) || 0), 0));
   else delete d.latrines_nombre;
+  // Éducation
+  const et = num(d.enfants_6_17_total), es = num(d.enfants_scolarises);
+  if (et != null && es != null && es <= et) { d.enfants_non_scolarises = String(et - es); if (et > 0) d.taux_scolarisation_pct = String(Math.round(es / et * 100)); else delete d.taux_scolarisation_pct; }
+  else { delete d.enfants_non_scolarises; delete d.taux_scolarisation_pct; }
+  // Densité et surpopulation (contour du site, ménages, abris)
+  const ind = demoCalc(d).demo_total_individus, men = num(d.total_menages), ab = num(d.abris_nombre), sa = num(d.abri_surface_m2);
+  const scx = siteContour(f), aire = scx ? polyArea(scx.points) : null;
+  const dens = aire && ind ? aire / ind : null, ppa = ab && ind ? ind / ab : null, mpa = ab && men ? men / ab : null, couv = ab && sa && ind ? ab * sa / ind : null;
+  const put = (k, v) => { if (v == null || !isFinite(v)) delete d[k]; else d[k] = String(Math.round(v * 10) / 10); };
+  put('densite_m2_par_personne', dens); put('personnes_par_abri', ppa); put('menages_par_abri', mpa); put('m2_couverts_par_personne', couv);
+  if (dens != null || mpa != null || couv != null) {
+    const crit = [];
+    if (dens != null && dens < 45) crit.push(`site : ${String(Math.round(dens * 10) / 10).replace('.', ',')} m²/pers. (< 45)`);
+    if (couv != null && couv < 3.5) crit.push(`espace couvert : ${String(Math.round(couv * 10) / 10).replace('.', ',')} m²/pers. (< 3,5)`);
+    if (mpa != null && mpa > 1) crit.push(`${String(Math.round(mpa * 10) / 10).replace('.', ',')} ménages par abri (> 1)`);
+    d.surpopulation = crit.length ? 'Oui' : 'Non'; d._surpop_auto = true;
+    d.surpopulation_criteres = crit.length ? crit.join(' ; ') : 'Aucun critère atteint';
+  } else { if (d._surpop_auto) { delete d.surpopulation; delete d._surpop_auto; } delete d.surpopulation_criteres; }
   // Coordonnées du site (centre du contour du site)
   const c = siteCentre(f);
   if (c) { d.latitude = String(+c[0].toFixed(6)); d.longitude = String(+c[1].toFixed(6)); } else { delete d.latitude; delete d.longitude; }
 }
 function visible(c, d) {
   if (!c.si) return true;
-  const v = d[c.si.k];
-  return Array.isArray(v) ? v.includes(c.si.v) : v === c.si.v;
+  const ks = Array.isArray(c.si.k) ? c.si.k : [c.si.k];
+  const ok = ks.some(k => { const v = d[k]; return Array.isArray(v) ? v.includes(c.si.v) : v === c.si.v; });
+  return c.si.not ? !ok : ok;
+}
+function requis(c) { return !c.opt && !c.ro && !c.lock && !['alertbox', 'idbox'].includes(c.t); }
+function manquants(n, f) {
+  f = f || cur; const d = f.data, out = [];
+  if (n === 0) {
+    const a = f.activeContour >= 0 ? f.contours[f.activeContour] : null;
+    if (!siteContour(f)) out.push({k: null, l: 'Contour du site / centre collectif (minimum 4 points GPS)'});
+    if (a && a.points.length < 4) out.push({k: null, l: `Contour « ${a.nom} » à compléter (minimum 4 points) ou à supprimer`});
+    return out;
+  }
+  const s = SECTIONS.find(x => x.n === n); if (!s) return out;
+  s.champs.forEach(c => {
+    if (!requis(c) || !visible(c, d)) return;
+    if (c.t === 'demo') { if (demoCalc(d).demo_total_individus == null) out.push({k: 'demo', l: c.l}); return; }
+    if (!isFilled(d[c.k])) out.push({k: c.k, l: c.l});
+  });
+  if (n === 9) { const b = [d.besoin_1, d.besoin_2, d.besoin_3].filter(Boolean); if (new Set(b).size !== b.length) out.push({k: 'besoin_2', l: 'Les trois besoins urgents doivent être différents'}); }
+  return out;
 }
 function isFilled(v) { return Array.isArray(v) ? v.length > 0 : (v !== undefined && v !== null && String(v).trim() !== ''); }
 function sectionFill(n, d) {
@@ -610,7 +670,7 @@ function sectionFill(n, d) {
   if (n === 0) { tot = 2; ok = (siteContour(cur) ? 1 : 0) + (cur.pois.length ? 1 : 0); return [ok, tot]; }
   const s = SECTIONS.find(x => x.n === n);
   s.champs.forEach(c => {
-    if (['alertbox', 'idbox'].includes(c.t) || c.ro || c.lock || !visible(c, d)) return;
+    if (!requis(c) || !visible(c, d)) return;
     if (c.t === 'demo') { tot++; if (demoCalc(d).demo_total_individus != null) ok++; return; }
     tot++; if (isFilled(d[c.k])) ok++;
   });
@@ -619,7 +679,7 @@ function sectionFill(n, d) {
 
 /* ---------------- rendu du formulaire ---------------- */
 function fieldHTML(c) {
-  const id = 'f_' + c.k, req = c.req ? ' <span class="req">*</span>' : '';
+  const id = 'f_' + c.k, req = requis(c) && c.t !== 'demo' ? ' <span class="req">*</span>' : '';
   const aide = (c.aide ? `<div class="aide">${esc(c.aide)}</div>` : '') + (c.auto ? `<div class="auto">⚙️ ${esc(c.auto)}</div>` : '');
   if (c.t === 'alertbox') return `<div id="alertbanner"></div>`;
   if (c.t === 'idbox') return `<div class="info" id="idbox"></div>`;
@@ -636,9 +696,9 @@ function fieldHTML(c) {
   let inner = '';
   if (c.t === 'text') inner = `<input type="text" id="${id}" name="${c.k}" ${c.ro ? 'readonly tabindex="-1"' : ''} maxlength="300">`;
   else if (c.t === 'date') inner = `<input type="date" id="${id}" name="${c.k}">`;
-  else if (c.t === 'number') inner = `<input type="number" id="${id}" name="${c.k}" inputmode="numeric" step="1" min="0" ${c.ro ? 'readonly tabindex="-1"' : ''}>`;
+  else if (c.t === 'number') inner = `<input type="number" id="${id}" name="${c.k}" inputmode="${c.step ? 'decimal' : 'numeric'}" step="${c.step || (c.ro ? 'any' : '1')}" min="0" ${c.ro ? 'readonly tabindex="-1"' : ''}>`;
   else if (c.t === 'textarea') inner = `<textarea id="${id}" name="${c.k}" maxlength="2000"></textarea>`;
-  else if (c.t === 'select') inner = `<select id="${id}" name="${c.k}"><option value="">— Choisir —</option>${c.o.map(([v, l]) => `<option value="${v}">${esc(l)} (${v})</option>`).join('')}</select>`;
+  else if (c.t === 'select') inner = `<select id="${id}" name="${c.k}"><option value="">— Choisir —</option>${c.o.map(o => Array.isArray(o) ? `<option value="${o[0]}">${esc(o[1])} (${o[0]})</option>` : `<option value="${esc(o)}">${esc(o)}</option>`).join('')}</select>`;
   else if (c.t === 'radio' || c.t === 'checks') {
     const typ = c.t === 'radio' ? 'radio' : 'checkbox';
     inner = '<div class="opts">' + c.o.map(o => `<label><input type="${typ}" name="${c.k}" value="${esc(o)}" ${c.lock ? 'disabled' : ''}> ${esc(o)}</label>`).join('') + '</div>';
@@ -678,8 +738,9 @@ function fillForm() {
 function refreshDerived() {
   const d = cur.data;
   computeAuto(cur);
-  ['comite_total', 'comite_gestion', 'source_eau', 'latrines_nombre', 'organisation'].forEach(setInputs);
+  ['comite_total', 'comite_gestion', 'source_eau', 'latrines_nombre', 'organisation', 'enfants_non_scolarises', 'taux_scolarisation_pct', 'densite_m2_par_personne', 'personnes_par_abri', 'menages_par_abri', 'm2_couverts_par_personne', 'surpopulation', 'surpopulation_criteres'].forEach(setInputs);
   document.querySelectorAll('#form input[name="source_eau"]').forEach(el => el.disabled = !!d._eau_auto);
+  document.querySelectorAll('#form input[name="surpopulation"]').forEach(el => el.disabled = !!d._surpop_auto);
   // visibilité conditionnelle (les valeurs masquées sont effacées)
   Object.values(FIELD).forEach(c => {
     if (!c.si) return;
@@ -726,8 +787,13 @@ function onInput(e) {
   const el = e.target; if (!el.name) return;
   const c = FIELD[el.name]; if (c && (c.ro || c.lock)) return;
   const d = cur.data, k = el.name;
+  const box = el.closest('.f'); if (box) box.classList.remove('manque');
   if (el.type === 'checkbox') {
     let arr = Array.isArray(d[k]) ? d[k].slice() : [];
+    if (c && c.excl && el.checked) {
+      if (el.value === c.excl) arr = []; else arr = arr.filter(x => x !== c.excl);
+      d[k] = arr; setInputs(k); el.checked = true;
+    }
     if (el.checked) {
       if (c && c.max && arr.length >= c.max) { el.checked = false; toast(`${c.max} choix maximum pour cette question.`, 'err'); return; }
       if (!arr.includes(el.value)) arr.push(el.value);
@@ -747,8 +813,19 @@ function onRadioClick(e) { // toucher une option déjà cochée la décoche
 
 /* ---------------- navigation ---------------- */
 let curTab = -1;
-function go(n) {
-  curTab = Math.max(-1, Math.min(10, n));
+function signalerManquants(t, m) {
+  if (curTab !== t) go(t, true);
+  document.querySelectorAll('.f.manque').forEach(e => e.classList.remove('manque'));
+  m.forEach(x => { const b = x.k && document.querySelector(`.f[data-k="${x.k}"]`); if (b) b.classList.add('manque'); });
+  const first = document.querySelector('.f.manque'); if (first) first.scrollIntoView({block: 'center'});
+  toast(`⛔ Onglet ${t} : ${m.length} champ(s) obligatoire(s) à remplir avant de continuer – ${m.slice(0, 2).map(x => x.l).join(' ; ')}${m.length > 2 ? '…' : ''}`, 'err');
+}
+function go(n, force) {
+  n = Math.max(-1, Math.min(10, n));
+  if (!force && !isSup() && n > curTab && n >= 1 && n <= 9) {
+    for (let t = Math.max(0, curTab); t < n; t++) { const m = manquants(t); if (m.length) { signalerManquants(t, m); return; } }
+  }
+  curTab = n;
   document.querySelectorAll('section.tab').forEach(s => s.classList.toggle('act', +s.dataset.tab === curTab));
   $('tabs').querySelectorAll('button').forEach(b => b.classList.toggle('act', +b.dataset.go === curTab));
   const ab = $('tabs').querySelector('button.act'); if (ab) ab.scrollIntoView({inline: 'center', block: 'nearest'});
@@ -1047,7 +1124,12 @@ function restore(file) {
 function qualityCheck(f) {
   computeAuto(f);
   const d = f.data, E = [], W = [];
-  SECTIONS.forEach(s => s.champs.forEach(c => { if (c.req && visible(c, d) && !isFilled(d[c.k])) E.push(`Section ${s.n} : « ${c.l} » est obligatoire.`); }));
+  for (let n = 1; n <= 9; n++) manquants(n, f).forEach(x => E.push(`Onglet ${n} : « ${x.l} » est obligatoire.`));
+  const et = num(d.enfants_6_17_total), es = num(d.enfants_scolarises), eab = num(d.enfants_abandon);
+  if (et != null && es != null && es > et) E.push('Onglet 8 : plus d\'enfants scolarisés que d\'enfants de 6 à 17 ans.');
+  if (et != null && eab != null && eab > et) E.push('Onglet 8 : plus d\'abandons que d\'enfants de 6 à 17 ans.');
+  const d517 = (num(d.demo_5_17_fille) || 0) + (num(d.demo_5_17_garcon) || 0);
+  if (et != null && d517 && et > d517) W.push(`Onglet 8 : ${et} enfants de 6 à 17 ans, mais seulement ${d517} enfants de 5 à 17 ans dans la démographie (onglet 2).`);
   if (!siteContour(f)) E.push('Onglet 0 : aucun contour « Site / Centre collectif » valide (minimum 4 points GPS).');
   f.contours.forEach(c => {
     if (c.points.length < 4) E.push(`Onglet 0 : contour « ${c.nom || 'sans nom'} » invalide (${c.points.length} point(s), minimum 4). Complétez-le ou supprimez-le.`);
@@ -1492,7 +1574,8 @@ function bind() {
     if (ds.del) delFiche(ds.del);
   });
   $('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) go(+b.dataset.go); });
-  $('bPrev').onclick = () => go(curTab - 1); $('bNext').onclick = () => go(curTab + 1);
+  $('bPrev').onclick = () => go(curTab - 1);
+  $('bNext').onclick = () => { if (curTab === 9 && !isSup()) { const m = manquants(9); if (m.length) return signalerManquants(9, m); } go(curTab + 1); };
   $('bStart').onclick = () => { if (nouvelle()) go(0); };
   $('bContinue').onclick = () => go(0);
   $('bCtNew').onclick = creerContour; $('bCtPt').onclick = ajouterPointContour; $('bCtEnd').onclick = terminerContour;
