@@ -174,6 +174,7 @@ body.sup #view-sup{display:block}
           <button type="button" class="btn sec sm" id="bCtUndo">↩️ Retirer le dernier point</button>
           <button type="button" class="btn ok sm" id="bCtEnd">✔️ Terminer ce contour</button>
         </div>
+        <div class="aide">Marchez jusqu'à chaque angle de la limite, dans le sens du tour, avant de prendre le point (au moins 5 m entre deux points).</div>
       </div>
       <div id="ctList" class="list"></div>
 
@@ -191,6 +192,7 @@ body.sup #view-sup{display:block}
         <input type="text" id="poiNote" maxlength="200">
         <button type="button" class="btn" id="bPoiGps" style="margin-top:8px">📍 Enregistrer ce point à ma position GPS</button>
       </div>
+      <div id="liveInfo" class="small" style="font-weight:700;margin:4px 0"></div>
       <div id="map"></div>
       <div class="small" style="margin-top:4px">Fond © contributeurs OpenStreetMap. Les zones déjà consultées en ligne restent visibles hors-ligne.</div>
       <div id="poiList" class="list" style="margin-top:10px"></div>
@@ -328,10 +330,12 @@ body.sup #view-sup{display:block}
 /* =========================================================
    CNR Nord-Kivu – Cartographie des sites PDI & évaluation MVE
    ========================================================= */
-const APP_VERSION = '2.1.0 (2026-12-20)';
+const APP_VERSION = '2.2.1 (2026-12-20)';
 const LS_FICHES = 'pdiNK_fiches_v1', LS_CUR = 'pdiNK_courante_v1', LS_CFG = 'pdiNK_config_v1';
 const ORG = 'Commission Nationale pour les Réfugiés (CNR) Nord-Kivu';
 const PREC_DEFAUT = 5;
+const DIST_MIN_M = 5;      // distance minimale entre deux points successifs d'un contour
+const SITE_MIN_M2 = 100;   // superficie en dessous de laquelle le contour du site est jugé suspect
 const ONP = ['Oui', 'Non', 'Ne sait pas'], ON = ['Oui', 'Non'];
 
 // Villes et territoires du Nord-Kivu (code utilisé dans l'identifiant CNR-NK-CODE-0001)
@@ -342,7 +346,7 @@ const VILLES_TERR = [
 ];
 const VT_LABEL = Object.fromEntries(VILLES_TERR);
 
-const BESOINS_URGENTS = ['Eau potable', 'Hygiène et assainissement (latrines, douches)', 'Santé / soins médicaux', 'Riposte MVE (isolement, PCI, référencement)', 'Nourriture', 'Abris', 'Articles ménagers essentiels (BNA)', 'Protection / sécurité', 'Éducation', 'Documentation civile', 'Moyens de subsistance', 'Autre (préciser)'];
+const BESOINS_URGENTS = ['Eau potable', 'Hygiène et assainissement (latrines, douches)', 'Santé / soins médicaux', 'Riposte MVE (isolement, PCI, référencement)', 'Nourriture', 'Abris', 'Articles ménagers essentiels (BNA)', 'Protection / sécurité', 'Éducation', 'Documentation civile', 'Moyens de subsistance', 'Appui en cash', 'Autre (préciser)'];
 const SOURCES_EAU = ['Forage/Pompe', 'Borne-fontaine', 'Puits protégé', 'Puits non protégé/Rivière', 'Camion-citerne'];
 const POI_TYPES = {
   latrine: {l: 'Latrines', e: '🚽', c: '#1e5bd8', portes: true},
@@ -365,7 +369,7 @@ const SECTIONS = [
  {n: 1, titre: '1. Identification du site et localisation', champs: [
   {k: 'idbox', t: 'idbox'},
   {k: 'date_enquete', l: "Date de l'enquête", t: 'date', req: true},
-  {k: 'nom_site', l: 'Nom du site / centre collectif', t: 'text', req: true},
+  {k: 'nom_site', l: 'Nom du site / centre collectif', t: 'text', req: true, aide: "Repris automatiquement du nom donné au contour du site dans l'onglet 0."},
   {k: 'ville_territoire', l: 'Ville / Territoire', t: 'select', req: true, o: VILLES_TERR},
   {k: 'commune_chefferie', l: 'Commune / Chefferie', t: 'text'},
   {k: 'quartier_groupement', l: 'Quartier / Groupement', t: 'text', opt: true},
@@ -386,8 +390,12 @@ const SECTIONS = [
   {k: 'demo', t: 'demo', l: 'Population estimée par âge et par sexe'},
   {k: 'provenance', l: 'Provenance principale (Zones / Aires de santé)', t: 'text'},
   {k: 'arrivees_zone_mve', l: 'Arrivées depuis une aire de santé avec cas actif MVE ?', t: 'radio', o: ONP},
-  {k: 'pbs', l: 'Personnes à besoins spécifiques présentes', t: 'checks', excl: 'Aucune', o: ['Femmes enceintes/allaitantes', 'Enfants non accompagnés', 'Enfants chefs de ménage', 'Handicap', 'Âgées isolées', 'Survivants/guéris MVE', 'Aucune']},
-  {k: 'tendance_mouvements', l: 'Tendance des mouvements (7 derniers jours)', t: 'radio', o: ['Nouvelles arrivées', 'Départs / Retours', 'Stable']}
+  {k: 'pbs', l: 'Personnes à besoins spécifiques présentes', t: 'checks', excl: 'Aucune', o: ['Femmes enceintes/allaitantes', 'Enfants non accompagnés', 'Enfants séparés', 'Enfants chefs de ménage', 'Handicap', 'Malades chroniques', 'Âgées isolées', 'Survivants/guéris MVE', 'Aucune']},
+  {k: 'arrivees_7j', l: 'Nouvelles arrivées (7 derniers jours) – nombre de ménages', t: 'number'},
+  {k: 'departs_7j', l: 'Départs vers un autre lieu (7 derniers jours) – nombre de ménages', t: 'number'},
+  {k: 'retours_7j', l: "Retours vers les zones d'origine (7 derniers jours) – nombre de ménages", t: 'number'},
+  {k: 'solde_mouvements_7j', l: 'Solde des mouvements (7 derniers jours)', t: 'number', ro: true, auto: 'Arrivées − départs − retours (en ménages).'},
+  {k: 'tendance_mouvements', l: 'Tendance des mouvements (7 derniers jours)', t: 'radio', lock: true, o: ['Nouvelles arrivées', 'Départs / Retours', 'Stable'], auto: 'Cochée automatiquement selon le solde : positif = nouvelles arrivées, négatif = départs / retours, nul = stable.'}
  ]},
  {n: 3, titre: '3. Gestion du site (CCCM) et coordination de la riposte MVE', champs: [
   {k: 'comite_hommes', l: 'Comité de gestion des PDI – nombre d\'hommes', t: 'number'},
@@ -468,7 +476,7 @@ const SECTIONS = [
   {k: 'distance_ecole_m', l: "Distance moyenne entre le site et l'école la plus proche (mètres)", t: 'number'},
   {k: 'barrieres_scolarisation', l: 'Principales barrières à la scolarisation', t: 'checks', excl: 'Aucune barrière signalée', o: ['Frais scolaires / minerval', 'Manque de documents scolaires', 'Distance / insécurité sur le trajet', 'Travail des enfants', 'Manque de fournitures / uniformes', 'Écoles occupées ou détruites', 'Mariage / grossesse précoce', 'Handicap non pris en charge', 'Autre', 'Aucune barrière signalée']},
   {k: 'barrieres_autre', l: 'Autre barrière (préciser)', t: 'text', si: {k: 'barrieres_scolarisation', v: 'Autre'}},
-  {k: 'infrastructures_scolaires', l: 'Disponibilité des infrastructures scolaires', t: 'radio', o: ['Suffisantes et fonctionnelles', 'Insuffisantes (classes surchargées)', 'Endommagées / occupées', 'Inexistantes à proximité']},
+  {k: 'infrastructures_scolaires', l: 'Disponibilité des infrastructures scolaires (plusieurs choix possibles)', t: 'checks', excl: 'Inexistantes à proximité', o: ['Suffisantes et fonctionnelles', 'Insuffisantes (classes surchargées)', 'Endommagées', 'Occupées par des PDI', 'Espaces temporaires d\'apprentissage', 'Inexistantes à proximité']},
   {k: 'protection_inclusion', l: "Existence de dispositifs de protection et d'inclusion scolaire", t: 'checks', excl: 'Aucun dispositif', o: ["Enseignants formés à l'appui psychosocial", 'Mécanisme de signalement des abus', 'Prise en charge des enfants handicapés', 'Exemption ou appui aux frais scolaires', 'Cantine scolaire', 'Toilettes séparées filles / garçons', 'Aucun dispositif']},
   {k: 'besoins_educatifs', l: 'Principaux besoins éducatifs des enfants (3 maximum)', t: 'checks', max: 3, o: ['Prise en charge des frais scolaires', 'Kits scolaires / fournitures', 'Uniformes', "Salles de classe / espaces temporaires d'apprentissage", 'Enseignants supplémentaires', 'Cours de rattrapage', 'Documents scolaires', 'Cantine scolaire', 'Appui psychosocial', 'Autre']},
   {k: 'besoins_educatifs_autre', l: 'Autre besoin éducatif (préciser)', t: 'text', si: {k: 'besoins_educatifs', v: 'Autre'}},
@@ -589,6 +597,17 @@ function polyArea(pts) { // m², approximation locale suffisante à l'échelle d
   return Math.round(Math.abs(s) / 2);
 }
 function dansPolygone(pt, poly) { let dedans = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const yi = poly[i][0], xi = poly[i][1], yj = poly[j][0], xj = poly[j][1]; if (((yi > pt[0]) !== (yj > pt[0])) && (pt[1] < (xj - xi) * (pt[0] - yi) / (yj - yi) + xi)) dedans = !dedans; } return dedans; }
+function distM(a, b) { const R = 6371008.8, r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r; const h = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
+function seCroise(pts) {
+  const n = pts.length; if (n < 4) return false;
+  const o = (a, b, c) => Math.sign((b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]));
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    if (Math.abs(i - j) <= 1 || (i === 0 && j === n - 1)) continue;
+    const a = pts[i], b = pts[(i + 1) % n], c = pts[j], d = pts[(j + 1) % n];
+    if (o(a, b, c) !== o(a, b, d) && o(c, d, a) !== o(c, d, b)) return true;
+  }
+  return false;
+}
 function ctValide(c) { return c.points.length >= 4 && String(c.nom || '').trim() !== ''; }
 function siteContour(f) { return f.contours.find(c => c.type === 'site' && c.points.length >= 4) || null; }
 function siteCentre(f) {
@@ -618,6 +637,13 @@ function computeAuto(f) {
   const lat = f.pois.filter(p => p.type === 'latrine');
   if (lat.length) d.latrines_nombre = String(lat.filter(p => p.etat === 'Fonctionnel').reduce((s, p) => s + (num(p.portes) || 0), 0));
   else delete d.latrines_nombre;
+  // Nom du site repris du contour du site
+  const ctSite = f.contours.find(c => c.type === 'site');
+  if (ctSite && String(ctSite.nom || '').trim()) d.nom_site = ctSite.nom.trim();
+  // Mouvements de population (7 jours)
+  const ar = num(d.arrivees_7j), dp = num(d.departs_7j), rt = num(d.retours_7j);
+  if (ar != null && dp != null && rt != null) { const so = ar - dp - rt; d.solde_mouvements_7j = String(so); d.tendance_mouvements = so > 0 ? 'Nouvelles arrivées' : so < 0 ? 'Départs / Retours' : 'Stable'; }
+  else { delete d.solde_mouvements_7j; delete d.tendance_mouvements; }
   // Éducation
   const et = num(d.enfants_6_17_total), es = num(d.enfants_scolarises);
   if (et != null && es != null && es <= et) { d.enfants_non_scolarises = String(et - es); if (et > 0) d.taux_scolarisation_pct = String(Math.round(es / et * 100)); else delete d.taux_scolarisation_pct; }
@@ -738,7 +764,9 @@ function fillForm() {
 function refreshDerived() {
   const d = cur.data;
   computeAuto(cur);
-  ['comite_total', 'comite_gestion', 'source_eau', 'latrines_nombre', 'organisation', 'enfants_non_scolarises', 'taux_scolarisation_pct', 'densite_m2_par_personne', 'personnes_par_abri', 'menages_par_abri', 'm2_couverts_par_personne', 'surpopulation', 'surpopulation_criteres'].forEach(setInputs);
+  const nomVerrou = cur.contours.some(c => c.type === 'site' && String(c.nom || '').trim());
+  const nomEl = $('f_nom_site'); if (nomEl) { nomEl.readOnly = nomVerrou; nomEl.tabIndex = nomVerrou ? -1 : 0; }
+  ['nom_site', 'solde_mouvements_7j', 'tendance_mouvements', 'comite_total', 'comite_gestion', 'source_eau', 'latrines_nombre', 'organisation', 'enfants_non_scolarises', 'taux_scolarisation_pct', 'densite_m2_par_personne', 'personnes_par_abri', 'menages_par_abri', 'm2_couverts_par_personne', 'surpopulation', 'surpopulation_criteres'].forEach(setInputs);
   document.querySelectorAll('#form input[name="source_eau"]').forEach(el => el.disabled = !!d._eau_auto);
   document.querySelectorAll('#form input[name="surpopulation"]').forEach(el => el.disabled = !!d._surpop_auto);
   // visibilité conditionnelle (les valeurs masquées sont effacées)
@@ -831,7 +859,7 @@ function go(n, force) {
   const ab = $('tabs').querySelector('button.act'); if (ab) ab.scrollIntoView({inline: 'center', block: 'nearest'});
   $('bPrev').disabled = curTab === -1; $('bNext').textContent = curTab === 10 ? 'Fin' : 'Suivant ▶'; $('bNext').disabled = curTab === 10;
   window.scrollTo(0, 0);
-  if (curTab === 0 && map) setTimeout(() => map.invalidateSize(), 60);
+  if (curTab === 0 && map) { setTimeout(() => map.invalidateSize(), 60); startLive(); } else stopLive();
   if (curTab === 10) renderTab10();
   if (curTab === -1) renderAccueil();
   try { sessionStorage.setItem('pdiNK_tab', curTab); } catch (e) {}
@@ -849,9 +877,9 @@ function captureGPS(titre) {
     if (gpsBusy) return reject(new Error('Une mesure GPS est déjà en cours.'));
     if (!navigator.geolocation) return reject(new Error('GPS non disponible sur cet appareil.'));
     const max = gpsMax(), t0 = Date.now(); let best = null, fini = false, wid = null;
-    gpsBusy = true;
+    gpsBusy = true; const relancer = liveWatch != null; stopLive();
     $('gpsOvT').textContent = titre + ` (précision exigée ≤ ${max} m)`; $('gpsOvAcc').textContent = 'Recherche du signal GPS…'; $('gpsOv').classList.remove('hidden');
-    const stop = () => { fini = true; gpsBusy = false; if (wid != null) navigator.geolocation.clearWatch(wid); clearInterval(tick); $('gpsOv').classList.add('hidden'); };
+    const stop = () => { fini = true; gpsBusy = false; if (wid != null) navigator.geolocation.clearWatch(wid); clearInterval(tick); $('gpsOv').classList.add('hidden'); if (relancer && curTab === 0) setTimeout(startLive, 300); };
     const upd = () => { $('gpsOvTime').textContent = Math.round((Date.now() - t0) / 1000) + ' s'; if (best) $('gpsOvAcc').textContent = `Précision actuelle : ${Math.round(best.accuracy * 10) / 10} m`; };
     const tick = setInterval(() => {
       upd();
@@ -864,7 +892,8 @@ function captureGPS(titre) {
       upd();
       if (p.coords.accuracy <= max) { stop(); resolve({lat: +p.coords.latitude.toFixed(7), lng: +p.coords.longitude.toFixed(7), acc: Math.round(p.coords.accuracy * 10) / 10}); }
     }, err => {
-      if (fini || err.code === 3) return;
+      if (fini) return;
+      if (err.code !== 1) { $('gpsOvAcc').textContent = 'Signal GPS indisponible, recherche en cours…'; return; }
       stop();
       reject(new Error({1: 'Autorisation GPS refusée : autorisez la localisation pour cette application.', 2: 'Position indisponible : activez le GPS du téléphone.'}[err.code] || err.message));
     }, {enableHighAccuracy: true, maximumAge: 0});
@@ -891,6 +920,12 @@ async function ajouterPointContour() {
   const c = activeCt(); if (!c) return;
   try {
     const p = await captureGPS(`Point ${c.points.length + 1} du contour « ${c.nom} »`);
+    const prec = c.points[c.points.length - 1];
+    if (prec) { const dd = distM(prec, [p.lat, p.lng]); if (dd < DIST_MIN_M) { toast(`⛔ Point refusé : vous êtes à ${dd.toFixed(1).replace('.', ',')} m du point précédent (minimum ${DIST_MIN_M} m). Déplacez-vous jusqu'à l'angle suivant de la limite.`, 'err'); return; } }
+    if (c.type === 'bloc') {
+      const s0 = cur.contours.find(x => x.type === 'site');
+      if (s0 && !dansPolygone([p.lat, p.lng], s0.points) && !confirm(`⚠️ Ce point du bloc « ${c.nom} » est HORS du contour du site « ${s0.nom} ».\n\nOK = le garder quand même\nAnnuler = le refuser et reprendre la mesure`)) { toast('Point refusé : reprenez la mesure à l\'intérieur du site.', 'err'); return; }
+    }
     c.points.push([p.lat, p.lng, p.acc]);
     renderTab0Lists(); drawAll(); refreshDerived(); touch();
     if (map) map.panTo([p.lat, p.lng]);
@@ -900,6 +935,11 @@ async function ajouterPointContour() {
 function terminerContour() {
   const c = activeCt(); if (!c) return;
   if (c.points.length < 4) { toast(`Contour invalide : ${c.points.length} point(s). Il en faut au moins 4.`, 'err'); return; }
+  const aire = polyArea(c.points), alertes = [];
+  if (c.type === 'site' && aire < SITE_MIN_M2) alertes.push(`superficie très petite : ≈ ${aire} m² (moins de ${SITE_MIN_M2} m²). Avez-vous bien fait le tour du site ?`);
+  if (seCroise(c.points)) alertes.push('les côtés du contour se croisent : les points n\'ont pas été pris dans l\'ordre du tour.');
+  if (c.type === 'bloc') { const s0 = cur.contours.find(x => x.type === 'site'); if (s0 && aire > polyArea(s0.points)) alertes.push('le bloc est plus grand que le site.'); }
+  if (alertes.length && !confirm(`⚠️ Contour « ${c.nom} » :\n- ${alertes.join('\n- ')}\n\nOK = terminer quand même\nAnnuler = continuer le contour (ou le supprimer pour le refaire)`)) return;
   cur.activeContour = -1; renderTab0Lists(); drawAll(); touch(); toast('Contour terminé.', 'ok');
 }
 function majPoiForm() {
@@ -970,6 +1010,26 @@ function renderTab0Lists() {
 /* ---------------- carte de visualisation ---------------- */
 let map = null, ctLy = null, poiLy = null, siteMk = null;
 function tileLayer() { return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '© OpenStreetMap'}); }
+let liveWatch = null, liveMk = null, liveCircle = null, liveFirst = true;
+function startLive() {
+  if (liveWatch != null || !map || !navigator.geolocation) return;
+  liveFirst = true;
+  liveWatch = navigator.geolocation.watchPosition(p => {
+    const ll = [p.coords.latitude, p.coords.longitude], acc = p.coords.accuracy;
+    if (!liveMk) {
+      liveCircle = L.circle(ll, {radius: acc, color: '#1a73e8', weight: 1, fillColor: '#1a73e8', fillOpacity: .12, interactive: false}).addTo(map);
+      liveMk = L.circleMarker(ll, {radius: 8, color: '#fff', weight: 3, fillColor: '#1a73e8', fillOpacity: 1, interactive: false}).bindTooltip('Vous êtes ici').addTo(map);
+    } else { liveMk.setLatLng(ll); liveCircle.setLatLng(ll).setRadius(acc); }
+    $('liveInfo').textContent = `📍 Vous êtes ici (précision actuelle ± ${Math.round(acc)} m)`;
+    if (liveFirst && !cur.contours.length && !cur.pois.length) { map.setView(ll, 18); }
+    liveFirst = false;
+  }, () => { $('liveInfo').textContent = 'Position en direct indisponible (GPS désactivé ou autorisation refusée).'; }, {enableHighAccuracy: true, maximumAge: 2000});
+}
+function stopLive() {
+  if (liveWatch != null) navigator.geolocation.clearWatch(liveWatch);
+  liveWatch = null;
+  if (liveMk) { map.removeLayer(liveMk); map.removeLayer(liveCircle); liveMk = liveCircle = null; }
+}
 function initMap() {
   if (map) return;
   if (typeof L === 'undefined') { $('noLeaflet').classList.remove('hidden'); $('map').classList.add('hidden'); return; }
@@ -1563,7 +1623,7 @@ function bind() {
     if (t.type === 'radio') onRadioClick(e);
     if (ds.delpoi != null && confirm("Supprimer ce point d'intérêt ?")) { cur.pois.splice(+ds.delpoi, 1); drawAll(); refreshDerived(); touch(); }
     if (ds.ctedit != null) { cur.activeContour = +ds.ctedit; renderTab0Lists(); drawAll(); touch(); }
-    if (ds.ctren != null) { const c = cur.contours[+ds.ctren]; const n = prompt('Nouveau nom du contour :', c.nom); if (n != null && n.trim()) { c.nom = n.trim(); drawAll(); touch(); } }
+    if (ds.ctren != null) { const c = cur.contours[+ds.ctren]; const n = prompt('Nouveau nom du contour :', c.nom); if (n != null && n.trim()) { c.nom = n.trim(); drawAll(); refreshDerived(); touch(); } }
     if (ds.ctdel != null && cur.contours[+ds.ctdel].type === 'site' && cur.contours.some(c => c.type === 'bloc')) { toast('Supprimez d\'abord les blocs : ils dépendent du contour du site.', 'err'); return; }
     if (ds.ctdel != null && confirm(`Supprimer le contour « ${cur.contours[+ds.ctdel].nom} » et tous ses points ?`)) {
       const i = +ds.ctdel; cur.contours.splice(i, 1);
@@ -1597,7 +1657,7 @@ function bind() {
   $('bSupGeo').onclick = supExportGeo; $('bSupKml').onclick = supExportKml;
   $('supOnlyAlert').onchange = () => renderSup(true); $('supLocal').onchange = () => renderSup(true);
   window.addEventListener('online', () => { netState(); checkUpdate(false); }); window.addEventListener('offline', netState);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') persist(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { persist(); stopLive(); } else if (curTab === 0) startLive(); });
   window.addEventListener('pagehide', persist);
   window.addEventListener('resize', stickTabs);
 }
@@ -1610,7 +1670,7 @@ let startTab = -1; try { const s = sessionStorage.getItem('pdiNK_tab'); if (s !=
 if (/[#&]config=/.test(location.hash)) { const h = location.hash; history.replaceState(null, '', location.href.split('#')[0]); if (applyConfigCode(h)) startTab = 10; }
 go(startTab); stickTabs();
 setupPWA();
-window.addEventListener('DOMContentLoaded', () => { initMap(); if (curTab === 0 && map) map.invalidateSize(); });
+window.addEventListener('DOMContentLoaded', () => { initMap(); if (curTab === 0 && map) { map.invalidateSize(); startLive(); } });
 setTimeout(() => checkUpdate(false), 2500);
 </script>
 </body>
