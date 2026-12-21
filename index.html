@@ -184,6 +184,12 @@ body.sup #view-sup{display:block}
         <label class="l" for="poiType">Type de point</label>
         <select id="poiType"></select>
         <div id="poiPortesBox" style="margin-top:8px"><label class="l" for="poiPortes">Nombre de portes <span class="req">*</span></label><input type="number" id="poiPortes" inputmode="numeric" min="1" step="1"></div>
+        <div id="poiSanBox" style="margin-top:8px">
+          <label class="l" for="poiUsage">Réservé à <span class="req">*</span></label>
+          <select id="poiUsage"><option value="">— Choisir —</option><option>Hommes</option><option>Femmes</option><option>Mixte</option></select>
+          <label class="l" for="poiEclaire" style="margin-top:8px">Éclairé la nuit (éclairage public) <span class="req">*</span></label>
+          <select id="poiEclaire"><option value="">— Choisir —</option><option>Oui</option><option>Non</option></select>
+        </div>
         <div id="poiEauBox" style="margin-top:8px" class="hidden"><label class="l" for="poiEau">Type de point d'eau <span class="req">*</span></label><select id="poiEau"></select></div>
         <div id="poiAutreBox" style="margin-top:8px" class="hidden"><label class="l" for="poiAutre">Préciser le type <span class="req">*</span></label><input type="text" id="poiAutre" maxlength="120"></div>
         <label class="l" for="poiEtat" style="margin-top:8px">État</label>
@@ -330,7 +336,7 @@ body.sup #view-sup{display:block}
 /* =========================================================
    CNR Nord-Kivu – Cartographie des sites PDI & évaluation MVE
    ========================================================= */
-const APP_VERSION = '2.2.1 (2026-12-20)';
+const APP_VERSION = '2.3.0 (2026-12-21)';
 const LS_FICHES = 'pdiNK_fiches_v1', LS_CUR = 'pdiNK_courante_v1', LS_CFG = 'pdiNK_config_v1';
 const ORG = 'Commission Nationale pour les Réfugiés (CNR) Nord-Kivu';
 const PREC_DEFAUT = 5;
@@ -347,6 +353,7 @@ const VILLES_TERR = [
 const VT_LABEL = Object.fromEntries(VILLES_TERR);
 
 const BESOINS_URGENTS = ['Eau potable', 'Hygiène et assainissement (latrines, douches)', 'Santé / soins médicaux', 'Riposte MVE (isolement, PCI, référencement)', 'Nourriture', 'Abris', 'Articles ménagers essentiels (BNA)', 'Protection / sécurité', 'Éducation', 'Documentation civile', 'Moyens de subsistance', 'Appui en cash', 'Autre (préciser)'];
+const PROVINCES_RDC = ['Nord-Kivu', 'Sud-Kivu', 'Ituri', 'Maniema', 'Tshopo', 'Haut-Uele', 'Bas-Uele', 'Tanganyika', 'Haut-Katanga', 'Haut-Lomami', 'Lualaba', 'Lomami', 'Sankuru', 'Kasaï', 'Kasaï-Central', 'Kasaï-Oriental', 'Kinshasa', 'Kongo-Central', 'Kwango', 'Kwilu', 'Mai-Ndombe', 'Équateur', 'Tshuapa', 'Mongala', 'Nord-Ubangi', 'Sud-Ubangi'];
 const SOURCES_EAU = ['Forage/Pompe', 'Borne-fontaine', 'Puits protégé', 'Puits non protégé/Rivière', 'Camion-citerne'];
 const POI_TYPES = {
   latrine: {l: 'Latrines', e: '🚽', c: '#1e5bd8', portes: true},
@@ -360,7 +367,7 @@ const CT_LABEL = {site: 'Site / Centre collectif', bloc: 'Bloc'};
 const CT_COL = {site: '#0b3d6e', bloc: '#ef6c00'};
 
 // Démographie : lignes d'âge × colonnes ; les cases impossibles sont grisées
-const DEMO_ROWS = [['0_4', '0 à 4 ans', 'enf'], ['5_17', '5 à 17 ans', 'enf'], ['18_59', '18 à 59 ans', 'adu'], ['60p', '60 ans et plus', 'adu']];
+const DEMO_ROWS = [['0_5', '0 à 5 ans', 'enf'], ['6_17', '6 à 17 ans', 'enf'], ['18_59', '18 à 59 ans', 'adu'], ['60p', '60 ans et plus', 'adu']];
 const DEMO_COLS = [['femme', 'Femmes', 'adu'], ['fille', 'Filles', 'enf'], ['garcon', 'Garçons', 'enf'], ['homme', 'Hommes', 'adu']];
 
 const NOTE_CONF = "🔒 CONFIDENTIALITÉ : n'inscrivez AUCUN nom de personne malade, suspecte, contact, décédée ou survivante. Uniquement des nombres et des informations générales.";
@@ -388,7 +395,10 @@ const SECTIONS = [
  {n: 2, titre: '2. Démographie et mouvements de population', champs: [
   {k: 'total_menages', l: 'Total ménages estimé', t: 'number'},
   {k: 'demo', t: 'demo', l: 'Population estimée par âge et par sexe'},
-  {k: 'provenance', l: 'Provenance principale (Zones / Aires de santé)', t: 'text'},
+  {k: 'provenance_province', l: 'Provenance principale – Province', t: 'select', o: PROVINCES_RDC},
+  {k: 'provenance_ville_territoire', l: 'Provenance principale – Ville ou Territoire', t: 'text', liste: VILLES_TERR.map(v => v[1])},
+  {k: 'provenance_zs', l: 'Provenance principale – Zone de Santé', t: 'text'},
+  {k: 'provenance_as', l: 'Provenance principale – Aire de Santé', t: 'text'},
   {k: 'arrivees_zone_mve', l: 'Arrivées depuis une aire de santé avec cas actif MVE ?', t: 'radio', o: ONP},
   {k: 'pbs', l: 'Personnes à besoins spécifiques présentes', t: 'checks', excl: 'Aucune', o: ['Femmes enceintes/allaitantes', 'Enfants non accompagnés', 'Enfants séparés', 'Enfants chefs de ménage', 'Handicap', 'Malades chroniques', 'Âgées isolées', 'Survivants/guéris MVE', 'Aucune']},
   {k: 'arrivees_7j', l: 'Nouvelles arrivées (7 derniers jours) – nombre de ménages', t: 'number'},
@@ -411,15 +421,28 @@ const SECTIONS = [
  ]},
  {n: 4, titre: '4. Eau, hygiène, assainissement (EHA) et PCI', champs: [
   {k: 'source_eau', l: "Source principale d'eau potable", t: 'radio', o: SOURCES_EAU, auto: "Cochée automatiquement à partir des points d'eau relevés dans l'onglet 0 (type le plus fréquent parmi les points fonctionnels). Sélection manuelle seulement si aucun point d'eau n'est relevé."},
+  {k: 'distance_eau_m', l: "Distance entre la source d'eau principale et le site (mètres)", t: 'number', auto: "Calculée automatiquement : distance entre le contour du site et le point d'eau le plus proche du type principal (0 si le point d'eau est dans le site). Saisie manuelle seulement si aucun point d'eau n'est relevé dans l'onglet 0."},
+  {k: 'eau_usage_exclusif', l: "La source d'eau est-elle utilisée uniquement par les déplacés ?", t: 'radio', o: ON},
+  {k: 'eau_autres_usagers', l: "Si non, qui d'autre l'utilise ?", t: 'checks', o: ['Membres de la communauté hôte', 'Militaires / acteurs armés', 'Autres'], si: {k: 'eau_usage_exclusif', v: 'Non'}},
+  {k: 'eau_autres_usagers_autre', l: 'Autres usagers (préciser)', t: 'text', si: {k: 'eau_autres_usagers', v: 'Autres'}},
   {k: 'dlm_entree', l: "Dispositifs de lavage des mains (DLM) à l'entrée", t: 'radio', o: ['Oui (eau chlorée/savon)', 'Non']},
   {k: 'dlm_nombre', l: 'Nombre de DLM', t: 'number', si: {k: 'dlm_entree', v: 'Oui (eau chlorée/savon)'}},
   {k: 'thermoflash', l: "Thermoflash à l'entrée", t: 'radio', o: ON},
   {k: 'eau_suffisante', l: 'Eau suffisante (≥ 15 L/pers./jour)', t: 'radio', o: ON},
   {k: 'savon_chlore_khm', l: 'Savon, chlore et kits hygiène menstruelle', t: 'radio', o: ['Suffisante', 'Insuffisante', 'Inexistante']},
   {k: 'latrines_nombre', l: 'Nombre de portes de latrines fonctionnelles', t: 'number', ro: true, auto: "Calculé automatiquement : somme des portes des latrines « Fonctionnel » relevées dans l'onglet 0."},
+  {k: 'douches_nombre', l: 'Nombre de portes de douches fonctionnelles', t: 'number', ro: true, auto: "Calculé automatiquement : somme des portes des douches « Fonctionnel » relevées dans l'onglet 0."},
+  {k: 'latrines_separees', l: 'Latrines / douches séparées (bloc hommes et bloc femmes)', t: 'radio', o: ['Oui (blocs hommes et femmes séparés)', 'Non (mixtes)'], auto: "Cochée automatiquement à partir de l'usage (hommes / femmes / mixte) indiqué pour chaque latrine et douche dans l'onglet 0."},
+  {k: 'latrines_eclairees', l: 'Latrines / douches éclairées la nuit (éclairage public)', t: 'radio', o: ['Oui (toutes)', 'Partiellement', 'Non'], auto: "Cochée automatiquement à partir de l'éclairage indiqué pour chaque latrine et douche dans l'onglet 0."},
   {k: 'latrines_desinfection', l: 'Désinfection régulière des latrines au chlore', t: 'radio', o: ON},
-  {k: 'etat_latrines', l: 'État des latrines', t: 'radio', o: ['Propres et fonctionnelles', 'Pleines / Malodorantes', 'Sans portes / verrous', 'Inexistantes']},
-  {k: 'gestion_dechets', l: 'Gestion des déchets', t: 'radio', o: ['Fosse/Poubelles sécurisées ou incinération', 'Collecte régulière', 'Aucune (accumulation)']}
+  {k: 'etat_latrines', l: 'État des latrines / douches', t: 'radio', o: ['Propres et fonctionnelles', 'Pleines / Malodorantes', 'Sans portes / verrous', 'Inexistantes']},
+  {k: 'gestion_dechets', l: 'Gestion des déchets', t: 'radio', o: ['Fosse/Poubelles sécurisées ou incinération', 'Collecte régulière', 'Aucune (accumulation)']},
+  {k: 'comite_hygiene', l: "Existe-t-il un comité d'hygiène ?", t: 'radio', o: ON},
+  {k: 'comite_hygiene_actif', l: "Le comité d'hygiène est-il actif ?", t: 'radio', o: ON, si: {k: 'comite_hygiene', v: 'Oui'}},
+  {k: 'comite_hygiene_forme', l: "Le comité d'hygiène est-il formé ?", t: 'radio', o: ON, si: {k: 'comite_hygiene', v: 'Oui'}},
+  {k: 'comite_hygiene_equipe', l: "Le comité d'hygiène est-il équipé ?", t: 'radio', o: ON, si: {k: 'comite_hygiene', v: 'Oui'}},
+  {k: 'comite_hygiene_equipement', l: 'Équipement disponible', t: 'checks', o: ['Brouettes', 'Pelles / râteaux / houes', 'Bottes et gants', 'Pulvérisateurs', 'Chlore / désinfectants', 'Poubelles', 'Autre'], si: {k: 'comite_hygiene_equipe', v: 'Oui'}},
+  {k: 'comite_hygiene_equipement_autre', l: 'Autre équipement (préciser)', t: 'text', si: {k: 'comite_hygiene_equipement', v: 'Autre'}}
  ]},
  {n: 5, titre: '5. Santé, surveillance, soupçons / décès certifiés et référencement MVE', conf: true, champs: [
   {k: 'fosa_reference', l: 'FOSA / structure de santé de référence la plus proche', t: 'text'},
@@ -433,7 +456,7 @@ const SECTIONS = [
   {k: 'contacts_suivis', l: 'Contacts MVE suivis sur le site', t: 'radio', o: ONP},
   {k: 'deces_inexpliques', l: 'Autres décès communautaires inexpliqués (14 derniers jours)', t: 'radio', o: ONP},
   {k: 'eds_respectee', l: 'Procédure EDS connue et respectée ?', t: 'radio', o: ONP},
-  {k: 'espace_isolement', l: "Espace d'isolement temporaire", t: 'radio', o: ON},
+  {k: 'espace_isolement', l: "Espace d'isolement temporaire", t: 'radio', o: ON, auto: "Cochée « Oui » automatiquement si un espace d'isolement est relevé dans l'onglet 0."},
   {k: 'numero_alerte_connu', l: "Numéro d'alerte connu", t: 'radio', o: ON},
   {k: 'circuit_referencement', l: 'Circuit de référencement clair et opérationnel', t: 'radio', o: ['Oui complet et opérationnel', 'Partiellement fonctionnel / irrégulier', 'Non / inexistant']},
   {k: 'maillons_circuit', l: 'Maillons opérationnels du circuit', t: 'checks', excl: 'Aucun maillon opérationnel', o: ['Alerte RECO/numéro vert', 'Isolement/triage', 'Transport/ambulance', 'CTE/FOSA', 'Équipe EDS', 'Aucun maillon opérationnel']},
@@ -441,7 +464,7 @@ const SECTIONS = [
   {k: 'blocages_referencement', l: "Blocages / goulots d'étranglement", t: 'textarea', opt: true},
   {k: 'autres_problemes_sante', l: 'Autres problèmes de santé (3 maximum)', t: 'checks', max: 3, excl: 'Aucun', o: ['Paludisme', 'Diarrhées', 'IRA', 'Peau', 'Traumatismes', 'Psychologique', 'Aucun']}
  ]},
- {n: 6, titre: '6. CREC (engagement communautaire), protection et psychosocial', conf: true, champs: [
+ {n: 6, titre: '6. CREC (engagement communautaire), protection, sécurité et psychosocial', conf: true, champs: [
   {k: 'acceptation_riposte', l: 'Acceptation des équipes de riposte MVE', t: 'radio', o: ['Bonne', 'Mitigée / méfiance', 'Réticence forte / hostilité']},
   {k: 'rumeurs', l: 'Rumeurs ou réticences (vaccination, CTE, EDS)', t: 'radio', o: ONP},
   {k: 'rumeurs_precision', l: 'Précisez les rumeurs / réticences', t: 'textarea', si: {k: 'rumeurs', v: 'Oui'}},
@@ -449,16 +472,24 @@ const SECTIONS = [
   {k: 'soutien_psychosocial', l: 'Soutien psychosocial disponible', t: 'radio', o: ON},
   {k: 'securite_jour', l: 'Sécurité dans le site – le jour', t: 'radio', o: ['Bon', 'Moyen', 'Faible']},
   {k: 'securite_nuit', l: 'Sécurité dans le site – la nuit', t: 'radio', o: ['Bon', 'Moyen', 'Faible']},
+  {k: 'eclairage_public', l: 'Éclairage public la nuit', t: 'radio', o: ['Bon', 'Moyen', 'Endommagé', 'Inexistant']},
+  {k: 'comite_securite', l: 'Existe-t-il un comité de sécurité ?', t: 'radio', o: ON},
+  {k: 'comite_securite_forme', l: 'Le comité de sécurité est-il formé ?', t: 'radio', o: ON, si: {k: 'comite_securite', v: 'Oui'}},
+  {k: 'comite_securite_equipe', l: 'Le comité de sécurité est-il équipé ?', t: 'radio', o: ON, si: {k: 'comite_securite', v: 'Oui'}},
+  {k: 'comite_securite_pourquoi', l: "Pourquoi n'y a-t-il pas de comité de sécurité ?", t: 'textarea', si: {k: 'comite_securite', v: 'Non'}},
+  {k: 'pnc_presence', l: 'Présence de la Police nationale congolaise (PNC) sur le site', t: 'radio', o: ON},
+  {k: 'distance_souscommissariat_m', l: 'Distance du sous-commissariat (sous-ciat) le plus proche (mètres)', t: 'number'},
+  {k: 'caractere_civil', l: 'Caractère civil et humanitaire du site respecté', t: 'radio', o: ON},
+  {k: 'position_militaire', l: 'Existe-t-il une position militaire dans les environs ?', t: 'radio', o: ON},
+  {k: 'position_militaire_distance_m', l: 'À quelle distance se trouve la position militaire (mètres) ?', t: 'number', si: {k: 'position_militaire', v: 'Oui'}},
   {k: 'risques_protection', l: 'Risques de protection (sans noms)', t: 'checks', excl: 'Aucun risque signalé', o: ['Vols/Banditisme', 'Tensions hôte', 'VBG', 'Stigmatisation MVE', 'Travail des enfants', 'Perte de documents', 'Aucun risque signalé']}
  ]},
  {n: 7, titre: '7. Abris, BNA et sécurité alimentaire', champs: [
   {k: 'etat_abris', l: 'État général des abris', t: 'radio', o: ['Bon', 'Moyennement endommagé', 'Gravement endommagé']},
   {k: 'abris_nombre', l: "Nombre d'abris disponibles", t: 'number'},
-  {k: 'abri_surface_m2', l: "Superficie moyenne d'un abri (m²) – facultatif", t: 'number', step: '0.5', opt: true, aide: "Permet de calculer l'espace couvert par personne."},
   {k: 'densite_m2_par_personne', l: 'Superficie du site par personne (m²)', t: 'number', ro: true, auto: "Superficie du contour du site ÷ nombre d'individus. Repère Sphère : au moins 45 m² par personne (espaces communs compris)."},
   {k: 'personnes_par_abri', l: 'Nombre moyen de personnes par abri', t: 'number', ro: true, auto: "Nombre d'individus ÷ nombre d'abris."},
   {k: 'menages_par_abri', l: 'Nombre moyen de ménages par abri', t: 'number', ro: true, auto: "Nombre de ménages ÷ nombre d'abris (plus d'un ménage par abri = surpopulation)."},
-  {k: 'm2_couverts_par_personne', l: 'Espace couvert par personne (m²)', t: 'number', ro: true, auto: "Abris × superficie moyenne ÷ individus. Repère Sphère : au moins 3,5 m² couverts par personne."},
   {k: 'surpopulation', l: 'Surpopulation', t: 'radio', o: ON, auto: 'Cochée automatiquement dès que les données ci-dessus le permettent. Sélection manuelle seulement si le calcul est impossible.'},
   {k: 'surpopulation_criteres', l: 'Critères de surpopulation atteints', t: 'text', ro: true},
   {k: 'besoins_bna', l: 'Besoins BNA prioritaires (3 maximum)', t: 'checks', max: 3, o: ['Kits hygiène/chlore/savon', 'Bâches', 'Nattes/Matelas', 'Couvertures', 'Kits cuisine', 'Lampes', 'Moustiquaires']},
@@ -467,7 +498,7 @@ const SECTIONS = [
   {k: 'marche_local', l: 'Marché local fonctionnel', t: 'radio', o: ['Oui', 'Oui mais prix en forte hausse', 'Non']}
  ]},
  {n: 8, titre: '8. Éducation', champs: [
-  {k: 'enfants_6_17_total', l: "Nombre total d'enfants âgés de 6 à 17 ans sur le site", t: 'number'},
+  {k: 'enfants_6_17_total', l: "Nombre total d'enfants âgés de 6 à 17 ans sur le site", t: 'number', ro: true, auto: "Repris automatiquement du tableau démographique (onglet 2) : filles + garçons de 6 à 17 ans."},
   {k: 'enfants_scolarises', l: "Nombre d'enfants scolarisés", t: 'number'},
   {k: 'enfants_non_scolarises', l: "Nombre d'enfants non scolarisés", t: 'number', ro: true, auto: 'Calculé automatiquement : total − scolarisés.'},
   {k: 'taux_scolarisation_pct', l: 'Taux de scolarisation (%)', t: 'number', ro: true, auto: 'Calculé automatiquement : scolarisés ÷ total.'},
@@ -531,6 +562,8 @@ function migrate(f) {
   f.data = f.data || {};
   f.data.organisation = ORG;
   delete f.data.precision_gps_m;
+  [['0_4', '0_5'], ['5_17', '6_17']].forEach(([a, b]) => ['fille', 'garcon'].forEach(c => { if (f.data[`demo_${a}_${c}`] != null && f.data[`demo_${b}_${c}`] == null) f.data[`demo_${b}_${c}`] = f.data[`demo_${a}_${c}`]; delete f.data[`demo_${a}_${c}`]; }));
+  ['abri_surface_m2', 'm2_couverts_par_personne', '_eau_auto', '_surpop_auto'].forEach(k => delete f.data[k]);
   if (!f.uid) f.uid = 'F' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   return f;
 }
@@ -608,6 +641,17 @@ function seCroise(pts) {
   }
   return false;
 }
+function distPointPoly(p, poly) {
+  if (poly.length >= 3 && dansPolygone(p, poly)) return 0;
+  const R = 6371008.8, r = Math.PI / 180, k = Math.cos(p[0] * r), xy = q => [(q[1] - p[1]) * r * R * k, (q[0] - p[0]) * r * R];
+  let best = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const a = xy(poly[i]), b = xy(poly[(i + 1) % poly.length]), dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy;
+    const t = L ? Math.max(0, Math.min(1, -(a[0] * dx + a[1] * dy) / L)) : 0;
+    best = Math.min(best, Math.hypot(a[0] + t * dx, a[1] + t * dy));
+  }
+  return best;
+}
 function ctValide(c) { return c.points.length >= 4 && String(c.nom || '').trim() !== ''; }
 function siteContour(f) { return f.contours.find(c => c.type === 'site' && c.points.length >= 4) || null; }
 function siteCentre(f) {
@@ -626,17 +670,30 @@ function computeAuto(f) {
     const t = (h || 0) + (fe || 0); d.comite_total = String(t);
     d.comite_gestion = t === 0 ? 'Non' : (h > 0 && fe > 0) ? 'Oui (mixte H/F)' : h > 0 ? 'Oui (hommes uniquement)' : 'Oui (femmes uniquement)';
   }
-  // Source principale d'eau (points d'eau de l'onglet 0)
+  // Valeurs reprises de la carte (onglet 0) : verrouillées tant que la carte les fournit
+  const prevAuto = d._auto || {}, A = {};
+  const auto = (k, v) => { if (v == null) return; d[k] = String(v); A[k] = true; };
+  const scS = f.contours.find(c => c.type === 'site' && c.points.length >= 3);
   const eaux = f.pois.filter(p => p.type === 'eau' && p.sous);
   if (eaux.length) {
     const sc = {}; eaux.forEach(p => sc[p.sous] = (sc[p.sous] || 0) + (p.etat === 'Fonctionnel' ? 1000 : 1));
-    d.source_eau = Object.keys(sc).sort((a, b) => sc[b] - sc[a] || SOURCES_EAU.indexOf(a) - SOURCES_EAU.indexOf(b))[0];
-    d._eau_auto = true;
-  } else if (d._eau_auto) { delete d.source_eau; delete d._eau_auto; }
-  // Latrines fonctionnelles (portes)
-  const lat = f.pois.filter(p => p.type === 'latrine');
-  if (lat.length) d.latrines_nombre = String(lat.filter(p => p.etat === 'Fonctionnel').reduce((s, p) => s + (num(p.portes) || 0), 0));
-  else delete d.latrines_nombre;
+    const princ = Object.keys(sc).sort((a, b) => sc[b] - sc[a] || SOURCES_EAU.indexOf(a) - SOURCES_EAU.indexOf(b))[0];
+    auto('source_eau', princ);
+    if (scS) {
+      let cand = eaux.filter(p => p.sous === princ && p.etat === 'Fonctionnel'); if (!cand.length) cand = eaux.filter(p => p.sous === princ);
+      auto('distance_eau_m', Math.round(Math.min(...cand.map(p => distPointPoly([p.lat, p.lng], scS.points)))));
+    }
+  }
+  const somme = t => { const l = f.pois.filter(p => p.type === t); return l.length ? String(l.filter(p => p.etat === 'Fonctionnel').reduce((s, p) => s + (num(p.portes) || 0), 0)) : null; };
+  const ln = somme('latrine'), dn = somme('douche');
+  if (ln != null) d.latrines_nombre = ln; else delete d.latrines_nombre;
+  if (dn != null) d.douches_nombre = dn; else delete d.douches_nombre;
+  const san = f.pois.filter(p => p.type === 'latrine' || p.type === 'douche');
+  const sanU = san.filter(p => p.usage);
+  if (sanU.length) auto('latrines_separees', sanU.some(p => p.usage === 'Hommes') && sanU.some(p => p.usage === 'Femmes') ? 'Oui (blocs hommes et femmes séparés)' : 'Non (mixtes)');
+  const sanE = san.filter(p => p.eclaire);
+  if (sanE.length) { const o = sanE.filter(p => p.eclaire === 'Oui').length; auto('latrines_eclairees', o === sanE.length ? 'Oui (toutes)' : o === 0 ? 'Non' : 'Partiellement'); }
+  if (f.pois.some(p => p.type === 'isolement')) auto('espace_isolement', 'Oui');
   // Nom du site repris du contour du site
   const ctSite = f.contours.find(c => c.type === 'site');
   if (ctSite && String(ctSite.nom || '').trim()) d.nom_site = ctSite.nom.trim();
@@ -644,24 +701,27 @@ function computeAuto(f) {
   const ar = num(d.arrivees_7j), dp = num(d.departs_7j), rt = num(d.retours_7j);
   if (ar != null && dp != null && rt != null) { const so = ar - dp - rt; d.solde_mouvements_7j = String(so); d.tendance_mouvements = so > 0 ? 'Nouvelles arrivées' : so < 0 ? 'Départs / Retours' : 'Stable'; }
   else { delete d.solde_mouvements_7j; delete d.tendance_mouvements; }
-  // Éducation
+  // Éducation : enfants de 6 à 17 ans repris de la démographie
+  const d617 = demoCalc(d).demo_6_17_t;
+  if (d617 != null) d.enfants_6_17_total = String(d617); else delete d.enfants_6_17_total;
   const et = num(d.enfants_6_17_total), es = num(d.enfants_scolarises);
   if (et != null && es != null && es <= et) { d.enfants_non_scolarises = String(et - es); if (et > 0) d.taux_scolarisation_pct = String(Math.round(es / et * 100)); else delete d.taux_scolarisation_pct; }
   else { delete d.enfants_non_scolarises; delete d.taux_scolarisation_pct; }
   // Densité et surpopulation (contour du site, ménages, abris)
-  const ind = demoCalc(d).demo_total_individus, men = num(d.total_menages), ab = num(d.abris_nombre), sa = num(d.abri_surface_m2);
+  const ind = demoCalc(d).demo_total_individus, men = num(d.total_menages), ab = num(d.abris_nombre);
   const scx = siteContour(f), aire = scx ? polyArea(scx.points) : null;
-  const dens = aire && ind ? aire / ind : null, ppa = ab && ind ? ind / ab : null, mpa = ab && men ? men / ab : null, couv = ab && sa && ind ? ab * sa / ind : null;
+  const dens = aire && ind ? aire / ind : null, ppa = ab && ind ? ind / ab : null, mpa = ab && men ? men / ab : null;
   const put = (k, v) => { if (v == null || !isFinite(v)) delete d[k]; else d[k] = String(Math.round(v * 10) / 10); };
-  put('densite_m2_par_personne', dens); put('personnes_par_abri', ppa); put('menages_par_abri', mpa); put('m2_couverts_par_personne', couv);
-  if (dens != null || mpa != null || couv != null) {
+  put('densite_m2_par_personne', dens); put('personnes_par_abri', ppa); put('menages_par_abri', mpa);
+  if (dens != null || mpa != null) {
     const crit = [];
     if (dens != null && dens < 45) crit.push(`site : ${String(Math.round(dens * 10) / 10).replace('.', ',')} m²/pers. (< 45)`);
-    if (couv != null && couv < 3.5) crit.push(`espace couvert : ${String(Math.round(couv * 10) / 10).replace('.', ',')} m²/pers. (< 3,5)`);
     if (mpa != null && mpa > 1) crit.push(`${String(Math.round(mpa * 10) / 10).replace('.', ',')} ménages par abri (> 1)`);
-    d.surpopulation = crit.length ? 'Oui' : 'Non'; d._surpop_auto = true;
+    auto('surpopulation', crit.length ? 'Oui' : 'Non');
     d.surpopulation_criteres = crit.length ? crit.join(' ; ') : 'Aucun critère atteint';
-  } else { if (d._surpop_auto) { delete d.surpopulation; delete d._surpop_auto; } delete d.surpopulation_criteres; }
+  } else delete d.surpopulation_criteres;
+  Object.keys(prevAuto).forEach(k => { if (!A[k]) delete d[k]; });
+  d._auto = A;
   // Coordonnées du site (centre du contour du site)
   const c = siteCentre(f);
   if (c) { d.latitude = String(+c[0].toFixed(6)); d.longitude = String(+c[1].toFixed(6)); } else { delete d.latitude; delete d.longitude; }
@@ -720,7 +780,7 @@ function fieldHTML(c) {
     return h;
   }
   let inner = '';
-  if (c.t === 'text') inner = `<input type="text" id="${id}" name="${c.k}" ${c.ro ? 'readonly tabindex="-1"' : ''} maxlength="300">`;
+  if (c.t === 'text') inner = `<input type="text" id="${id}" name="${c.k}" ${c.ro ? 'readonly tabindex="-1"' : ''} maxlength="300"${c.liste ? ` list="dl_${c.k}"` : ''}>` + (c.liste ? `<datalist id="dl_${c.k}">${c.liste.map(x => `<option value="${esc(x)}">`).join('')}</datalist>` : '');
   else if (c.t === 'date') inner = `<input type="date" id="${id}" name="${c.k}">`;
   else if (c.t === 'number') inner = `<input type="number" id="${id}" name="${c.k}" inputmode="${c.step ? 'decimal' : 'numeric'}" step="${c.step || (c.ro ? 'any' : '1')}" min="0" ${c.ro ? 'readonly tabindex="-1"' : ''}>`;
   else if (c.t === 'textarea') inner = `<textarea id="${id}" name="${c.k}" maxlength="2000"></textarea>`;
@@ -766,9 +826,10 @@ function refreshDerived() {
   computeAuto(cur);
   const nomVerrou = cur.contours.some(c => c.type === 'site' && String(c.nom || '').trim());
   const nomEl = $('f_nom_site'); if (nomEl) { nomEl.readOnly = nomVerrou; nomEl.tabIndex = nomVerrou ? -1 : 0; }
-  ['nom_site', 'solde_mouvements_7j', 'tendance_mouvements', 'comite_total', 'comite_gestion', 'source_eau', 'latrines_nombre', 'organisation', 'enfants_non_scolarises', 'taux_scolarisation_pct', 'densite_m2_par_personne', 'personnes_par_abri', 'menages_par_abri', 'm2_couverts_par_personne', 'surpopulation', 'surpopulation_criteres'].forEach(setInputs);
-  document.querySelectorAll('#form input[name="source_eau"]').forEach(el => el.disabled = !!d._eau_auto);
-  document.querySelectorAll('#form input[name="surpopulation"]').forEach(el => el.disabled = !!d._surpop_auto);
+  const LIES = ['source_eau', 'distance_eau_m', 'latrines_separees', 'latrines_eclairees', 'espace_isolement', 'surpopulation'];
+  ['nom_site', 'solde_mouvements_7j', 'tendance_mouvements', 'comite_total', 'comite_gestion', 'latrines_nombre', 'douches_nombre', 'organisation', 'enfants_6_17_total', 'enfants_non_scolarises', 'taux_scolarisation_pct', 'densite_m2_par_personne', 'personnes_par_abri', 'menages_par_abri', 'surpopulation_criteres'].concat(LIES).forEach(setInputs);
+  const A = d._auto || {};
+  LIES.forEach(k => document.querySelectorAll(`#form [name="${k}"]`).forEach(el => { if (el.type === 'radio') el.disabled = !!A[k]; else { el.readOnly = !!A[k]; el.tabIndex = A[k] ? -1 : 0; } }));
   // visibilité conditionnelle (les valeurs masquées sont effacées)
   Object.values(FIELD).forEach(c => {
     if (!c.si) return;
@@ -945,6 +1006,7 @@ function terminerContour() {
 function majPoiForm() {
   const T = POI_TYPES[$('poiType').value];
   $('poiPortesBox').classList.toggle('hidden', !T.portes);
+  $('poiSanBox').classList.toggle('hidden', !T.portes);
   $('poiEauBox').classList.toggle('hidden', !T.eau);
   $('poiAutreBox').classList.toggle('hidden', !T.autre);
 }
@@ -952,7 +1014,9 @@ async function ajouterPoi() {
   if (!siteTermine()) { toast("Les points d'intérêt se prennent après le contour du site : terminez d'abord le contour du site / centre collectif (minimum 4 points).", 'err'); return; }
   const t = $('poiType').value, T = POI_TYPES[t];
   const poi = {type: t, etat: $('poiEtat').value, note: $('poiNote').value.trim()};
-  if (T.portes) { const n = num($('poiPortes').value); if (!n || n < 1 || !Number.isInteger(n)) { toast('Indiquez le nombre de portes (nombre entier ≥ 1).', 'err'); return; } poi.portes = n; }
+  if (T.portes) { const n = num($('poiPortes').value); if (!n || n < 1 || !Number.isInteger(n)) { toast('Indiquez le nombre de portes (nombre entier ≥ 1).', 'err'); return; } poi.portes = n;
+    if (!$('poiUsage').value || !$('poiEclaire').value) { toast('Indiquez à qui est réservé ce point (hommes, femmes, mixte) et s\'il est éclairé la nuit.', 'err'); return; }
+    poi.usage = $('poiUsage').value; poi.eclaire = $('poiEclaire').value; }
   if (T.eau) { if (!$('poiEau').value) { toast("Choisissez le type de point d'eau.", 'err'); return; } poi.sous = $('poiEau').value; }
   if (T.autre) { const a = $('poiAutre').value.trim(); if (!a) { toast('Précisez le type de point (champ « Préciser le type »).', 'err'); return; } poi.autre = a; }
   try {
@@ -973,7 +1037,7 @@ function rattacher(lat, lng) {
 }
 function poiLabel(p) {
   const T = POI_TYPES[p.type] || POI_TYPES.autre;
-  return p.type === 'autre' ? `Autre : ${p.autre || '?'}` : T.l + (p.sous ? ` – ${p.sous}` : '') + (p.portes ? ` – ${p.portes} porte(s)` : '');
+  return p.type === 'autre' ? `Autre : ${p.autre || '?'}` : T.l + (p.sous ? ` – ${p.sous}` : '') + (p.portes ? ` – ${p.portes} porte(s)` : '') + (p.usage ? ` – ${p.usage}` : '') + (p.eclaire ? ` – éclairé : ${p.eclaire.toLowerCase()}` : '');
 }
 function renderTab0Lists() {
   const okBloc = siteTermine(), aSite = siteIdx() >= 0;
@@ -1113,7 +1177,7 @@ function flatten(f) {
   r.points_eau_nombre = P('eau').length; r.espaces_isolement_nombre = P('isolement').length;
   const accs = f.contours.flatMap(c => c.points.map(p => p[2])).concat(f.pois.map(p => p.acc)).filter(x => x != null);
   r.precision_gps_pire_m = accs.length ? Math.max(...accs) : '';
-  r.poi_json = f.pois.length ? JSON.stringify(f.pois.map(p => ({site: p.site || '', bloc: p.bloc || '', dans_site: p.dans_site !== false, type: (POI_TYPES[p.type] || POI_TYPES.autre).l, precision_type: p.autre || '', type_point_eau: p.sous || '', portes: p.portes || '', etat: p.etat, note: p.note, lat: p.lat, lng: p.lng, precision_m: p.acc}))) : '';
+  r.poi_json = f.pois.length ? JSON.stringify(f.pois.map(p => ({site: p.site || '', bloc: p.bloc || '', dans_site: p.dans_site !== false, type: (POI_TYPES[p.type] || POI_TYPES.autre).l, usage: p.usage || '', eclaire: p.eclaire || '', precision_type: p.autre || '', type_point_eau: p.sous || '', portes: p.portes || '', etat: p.etat, note: p.note, lat: p.lat, lng: p.lng, precision_m: p.acc}))) : '';
   return r;
 }
 function csvCell(v) {
@@ -1137,7 +1201,7 @@ function geojsonFC(list) {
     f.contours.filter(c => c.points.length >= 3).forEach(c => feats.push({type: 'Feature', geometry: {type: 'Polygon', coordinates: [ring(c.points)]},
       properties: {type_entite: c.type === 'site' ? 'contour' : 'bloc', uid_fiche: f.uid, id_fiche: r.id_fiche, nom_site: r.nom_site, nom_contour: c.nom, nb_points: c.points.length, valide: ctValide(c), superficie_m2: polyArea(c.points)}}));
     f.pois.forEach(p => feats.push({type: 'Feature', geometry: {type: 'Point', coordinates: [p.lng, p.lat]},
-      properties: {type_entite: 'poi', uid_fiche: f.uid, id_fiche: r.id_fiche, nom_site: r.nom_site, bloc: p.bloc || '', dans_site: p.dans_site !== false, poi_type: (POI_TYPES[p.type] || POI_TYPES.autre).l, poi_precision: p.autre || '', type_point_eau: p.sous || '', portes: p.portes || '', poi_etat: p.etat, poi_note: p.note, precision_m: p.acc}}));
+      properties: {type_entite: 'poi', uid_fiche: f.uid, id_fiche: r.id_fiche, nom_site: r.nom_site, bloc: p.bloc || '', dans_site: p.dans_site !== false, usage: p.usage || '', eclaire: p.eclaire || '', poi_type: (POI_TYPES[p.type] || POI_TYPES.autre).l, poi_precision: p.autre || '', type_point_eau: p.sous || '', portes: p.portes || '', poi_etat: p.etat, poi_note: p.note, precision_m: p.acc}}));
   });
   return {type: 'FeatureCollection', features: feats};
 }
@@ -1188,8 +1252,10 @@ function qualityCheck(f) {
   const et = num(d.enfants_6_17_total), es = num(d.enfants_scolarises), eab = num(d.enfants_abandon);
   if (et != null && es != null && es > et) E.push('Onglet 8 : plus d\'enfants scolarisés que d\'enfants de 6 à 17 ans.');
   if (et != null && eab != null && eab > et) E.push('Onglet 8 : plus d\'abandons que d\'enfants de 6 à 17 ans.');
-  const d517 = (num(d.demo_5_17_fille) || 0) + (num(d.demo_5_17_garcon) || 0);
-  if (et != null && d517 && et > d517) W.push(`Onglet 8 : ${et} enfants de 6 à 17 ans, mais seulement ${d517} enfants de 5 à 17 ans dans la démographie (onglet 2).`);
+  if (Array.isArray(d.eau_autres_usagers) && d.eau_autres_usagers.includes('Militaires / acteurs armés') && d.position_militaire === 'Non') W.push("Onglets 4 et 6 : des militaires utilisent la source d'eau, mais aucune position militaire n'est signalée dans les environs.");
+  const arr = num(d.arrivees_7j), menT = num(d.total_menages);
+  if (arr != null && menT != null && arr > menT) W.push(`Onglet 2 : ${arr} ménages arrivés en 7 jours pour ${menT} ménages au total.`);
+  if (d.latrines_eclairees && d.eclairage_public === 'Inexistant' && d.latrines_eclairees !== 'Non') W.push("Onglets 4 et 6 : latrines ou douches déclarées éclairées alors que l'éclairage public est inexistant.");
   if (!siteContour(f)) E.push('Onglet 0 : aucun contour « Site / Centre collectif » valide (minimum 4 points GPS).');
   f.contours.forEach(c => {
     if (c.points.length < 4) E.push(`Onglet 0 : contour « ${c.nom || 'sans nom'} » invalide (${c.points.length} point(s), minimum 4). Complétez-le ou supprimez-le.`);
@@ -1238,7 +1304,7 @@ function valider() {
   persist(); refreshCounters(); refreshProgress(); renderTab10();
   toast("Fiche validée et placée en file d'attente d'envoi.", 'ok');
 }
-function ficheVide(f) { const k = Object.keys(f.data).filter(x => !['date_enquete', 'enqueteur', 'organisation'].includes(x)); return f.statut === 'brouillon' && !k.length && !f.contours.length && !f.pois.length; }
+function ficheVide(f) { const k = Object.keys(f.data).filter(x => !x.startsWith('_') && !['date_enquete', 'enqueteur', 'organisation'].includes(x)); return f.statut === 'brouillon' && !k.length && !f.contours.length && !f.pois.length; }
 function nouvelle() {
   if (cur.statut === 'brouillon' && (cur.data.nom_site || cur.contours.length || cur.pois.length) && !confirm('La fiche actuelle est un brouillon non validé. Elle reste enregistrée dans la liste (onglet 10). Commencer un nouvel enregistrement ?')) return false;
   if (ficheVide(cur)) delete fiches[cur.uid];
@@ -1498,7 +1564,7 @@ function rowGeo(r) {
   try {
     if (r._f) {
       r._f.contours.forEach(c => cts.push({t: c.type === 'site' ? 'contour' : 'bloc', nom: c.nom, ll: c.points.map(p => [p[0], p[1]])}));
-      r._f.pois.forEach(p => pois.push({type: (POI_TYPES[p.type] || POI_TYPES.autre).l, precision_type: p.autre || '', type_point_eau: p.sous || '', portes: p.portes || '', etat: p.etat, note: p.note, lat: p.lat, lng: p.lng}));
+      r._f.pois.forEach(p => pois.push({type: (POI_TYPES[p.type] || POI_TYPES.autre).l, usage: p.usage || '', eclaire: p.eclaire || '', precision_type: p.autre || '', type_point_eau: p.sous || '', portes: p.portes || '', etat: p.etat, note: p.note, lat: p.lat, lng: p.lng}));
     } else {
       if (r._geoms) r._geoms.forEach(x => { if (x.g && x.g.type === 'Polygon') cts.push({t: x.t, nom: x.nom, ll: x.g.coordinates[0].slice(0, -1).map(c => [c[1], c[0]])}); });
       else if (r.contours_json) JSON.parse(r.contours_json).forEach(c => cts.push({t: /bloc/i.test(c.type) ? 'bloc' : 'contour', nom: c.nom, ll: (c.points || []).map(p => [num(p.lat), num(p.lng)])}));
