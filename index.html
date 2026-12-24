@@ -317,6 +317,13 @@ body.sup #view-sup{display:block}
     <label style="display:flex;align-items:center;gap:6px;font-weight:700"><input type="checkbox" id="supOnlyAlert" style="width:22px;height:22px"> Alertes seulement</label>
     <label style="display:flex;align-items:center;gap:6px;font-weight:700"><input type="checkbox" id="supLocal" checked style="width:22px;height:22px"> Fiches de cet appareil</label>
   </div>
+  <div class="bar hidden" id="supImpBar" style="margin-top:6px;padding:8px;border:2px solid #0b3d6e;border-radius:8px;background:#eef3f8">
+    <b>🖨️ Résultats (superviseur) :</b>
+    <button type="button" class="btn" id="bImpFiches">📄 Fiches de profil (PDF)</button>
+    <button type="button" class="btn" id="bImpCarte">🗺️ Carte de localisation (PDF)</button>
+    <button type="button" class="btn" id="bImpExcel">📊 Classeur Excel d'analyse</button>
+    <span style="font-size:13px">Sites pris en compte : ceux affichés ci-dessous (filtre « Alertes seulement » compris). À utiliser sur ordinateur, connecté à Internet.</span>
+  </div>
   <div class="counters" id="supCounters"></div>
   <div id="map2"></div>
   <div style="overflow-x:auto;margin-top:10px"><table class="sv" id="supTable"></table></div>
@@ -336,7 +343,7 @@ body.sup #view-sup{display:block}
 /* =========================================================
    CNR Nord-Kivu – Cartographie des sites PDI & évaluation MVE
    ========================================================= */
-const APP_VERSION = '2.3.1 (2026-12-21)';
+const APP_VERSION = '2.3.2 (2026-12-24)';
 const LS_FICHES = 'pdiNK_fiches_v1', LS_CUR = 'pdiNK_courante_v1', LS_CFG = 'pdiNK_config_v1';
 const ORG = 'Commission Nationale pour les Réfugiés (CNR) Nord-Kivu';
 const PREC_DEFAUT = 5;
@@ -1358,6 +1365,7 @@ function renderRole() {
   }
   $('supParams').classList.toggle('hidden', !isSup());
   $('supQrBox').classList.toggle('hidden', !isSup());
+  $('supImpBar').classList.toggle('hidden', !isSup());
   $('pasteBox').classList.toggle('hidden', isSup());
   $('paramBox').classList.toggle('hidden', !cfg.role);
   $('enqParams').innerHTML = isSup() ? '' : (cfg.url ? `✅ Base centrale configurée par le superviseur · précision GPS exigée : ≤ ${gpsMax()} m` : '⚠️ Base centrale non configurée : scannez le QR du superviseur ou collez son lien ci-dessous.');
@@ -1577,6 +1585,22 @@ function rowGeo(r) {
 }
 function poiTitre(p) { return p.type + (p.precision_type ? ' : ' + p.precision_type : '') + (p.type_point_eau ? ' – ' + p.type_point_eau : '') + (p.portes ? ' – ' + p.portes + ' porte(s)' : ''); }
 function supExportRows() { let rows = supRows(); if ($('supOnlyAlert').checked) rows = rows.filter(r => r._al.length); return rows; }
+// Transmet les sites du tableau de bord à la page supervision.html (même site) pour impression.
+function supVersImpression(vue) {
+  if (!isSup()) return toast('Fonction réservée au superviseur.', 'err');
+  const rows = supExportRows(); if (!rows.length) return toast('Aucun site à imprimer : importez le CSV de la base ou décochez « Alertes seulement ».', 'err');
+  const propres = rows.map(r => {
+    const o = {}; Object.keys(r).forEach(k => { if (!k.startsWith('_')) o[k] = r[k]; });
+    const g = rowGeo(r);
+    o.contours_json = JSON.stringify(g.cts.map(c => ({type: c.t === 'bloc' ? 'Bloc' : 'Site', nom: c.nom, points: c.ll.map(p => ({lat: p[0], lng: p[1]}))})));
+    o.poi_json = JSON.stringify(g.pois);
+    return o;
+  });
+  try { localStorage.setItem('pdiNK_impression', JSON.stringify({cree: Date.now(), vue: vue, rows: propres})); }
+  catch (e) { return toast('Trop de données pour l\'impression directe : utilisez la page supervision.html avec le CSV.', 'err'); }
+  const w = window.open('./supervision.html#app=' + vue, '_blank');
+  if (!w) location.href = './supervision.html#app=' + vue;
+}
 function supExportGeo() {
   const rows = supExportRows(); if (!rows.length) return toast('Aucun site à exporter.', 'err');
   const feats = [];
@@ -1609,6 +1633,7 @@ function supExportKml() {
 }
 function openSup() {
   document.body.classList.add('sup'); window.scrollTo(0, 0);
+  $('supImpBar').classList.toggle('hidden', !isSup());
   if (!map2 && typeof L !== 'undefined') { map2 = L.map('map2').setView([-1.0, 29.1], 8); const plan = tileLayer().addTo(map2);
     const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom: 19, attribution: 'Imagerie © Esri'});
     supLy = L.featureGroup().addTo(map2); poiSupLy = L.layerGroup().addTo(map2);
@@ -1721,6 +1746,7 @@ function bind() {
   $('fImport').onchange = e => { if (e.target.files.length) importFiles(e.target.files); e.target.value = ''; };
   $('bSupClear').onclick = () => { imported = []; renderSup(true); };
   $('bSupGeo').onclick = supExportGeo; $('bSupKml').onclick = supExportKml;
+  $('bImpFiches').onclick = () => supVersImpression('fiches'); $('bImpCarte').onclick = () => supVersImpression('carte'); $('bImpExcel').onclick = () => supVersImpression('excel');
   $('supOnlyAlert').onchange = () => renderSup(true); $('supLocal').onchange = () => renderSup(true);
   window.addEventListener('online', () => { netState(); checkUpdate(false); }); window.addEventListener('offline', netState);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { persist(); stopLive(); } else if (curTab === 0) startLive(); });

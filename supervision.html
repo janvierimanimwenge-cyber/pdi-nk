@@ -511,6 +511,21 @@ window.addEventListener('afterprint', () => { document.body.classList.remove('p-
 $('bImpFiches').onclick = () => { if (!sites().length) return alert('Aucun site à imprimer.'); imprimer('p-fiches'); };
 $('bImpCarte').onclick = () => { if (!sites().length) return alert('Aucun site à imprimer.'); document.body.classList.add('p-carte'); if (carte) { carte.invalidateSize(); if (couche.getLayers().length) carte.fitBounds(couche.getBounds().pad(0.15), {maxZoom: 17}); } setTimeout(() => window.print(), 1200); };
 $('bExcel').onclick = exporterExcel;
+function choisirVue(v) { const b = document.querySelector(`.onglets button[data-v="${v}"]`); if (b) b.click(); }
+// Données envoyées par le tableau de bord de l'application (bouton « Résultats »)
+(function depuisApplication() {
+  const m = location.hash.match(/^#app=(\w+)/); if (!m) return;
+  let paquet = null;
+  try { paquet = JSON.parse(localStorage.getItem('pdiNK_impression') || 'null'); localStorage.removeItem('pdiNK_impression'); } catch (e) {}
+  history.replaceState(null, '', location.pathname);
+  if (!paquet || !Array.isArray(paquet.rows) || Date.now() - paquet.cree > 30 * 60 * 1000) { alert('Aucune donnée reçue du tableau de bord. Relancez l\'impression depuis l\'application, ou importez le CSV ici.'); return; }
+  lignes = paquet.rows.map(r => Object.assign(r, {_src: 'Tableau de bord'})); dedoublonner();
+  $('etat').textContent = `${lignes.length} site(s) reçu(s) du tableau de bord`;
+  const v = m[1];
+  if (v === 'excel') { choisirVue('analyse'); setTimeout(exporterExcel, 300); }
+  else if (v === 'fiches') { choisirVue('fiches'); setTimeout(() => imprimer('p-fiches'), 800); }
+  else { choisirVue('carte'); setTimeout(() => $('bImpCarte').click(), 2500); }
+})();
 rafraichir();
 </script>
 </body>
