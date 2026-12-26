@@ -63,7 +63,7 @@ table.t td.n{text-align:right;white-space:nowrap}
   .fiche{border:0;margin:0;padding:0;max-width:none;page-break-after:always;break-after:page}
   .fiche:last-child{page-break-after:auto}
   .imprime-seul{display:block}
-  #carte{height:160mm;border:1px solid #333}
+  #carte{height:130mm;border:1px solid #333}
   body.p-carte .bloc-carte{page-break-after:always}
   table.t{font-size:9.5px}
 }
@@ -92,7 +92,9 @@ table.t td.n{text-align:right;white-space:nowrap}
 </div>
 <main>
   <section class="vue act" id="v-carte">
-    <div class="no-print bar" style="margin-bottom:8px"><select id="selCarte" title="Choisir un site pour imprimer sa carte seule"><option value="">Tous les sites (carte d'ensemble)</option></select> <button class="btn" id="bImpCarte">🖨️ Imprimer / PDF de la carte</button>
+    <div class="no-print bar" style="margin-bottom:8px"><select id="selCarte" title="Choisir un site pour imprimer sa carte seule"><option value="">Tous les sites (carte d'ensemble)</option></select>
+      <select id="selPoi" title="Type de point d'intérêt à afficher" disabled><option value="">Tous les points d'intérêt</option><option value="latrine">Latrines seulement</option><option value="douche">Douches seulement</option><option value="eau">Points d'eau seulement</option><option value="isolement">Espaces d'isolement seulement</option><option value="autre">Autres points seulement</option><option value="aucun">Aucun point (contour seul)</option></select>
+      <button class="btn" id="bImpCarte">🖨️ Imprimer / PDF de la carte</button>
       <span class="info" style="display:inline-block;margin:0 0 0 8px;padding:4px 8px">Astuce : choisissez « Enregistrer au format PDF » et l'orientation <b>Paysage</b>.</span></div>
     <div class="bloc-carte">
       <div class="imprime-seul" id="titreCarte"></div>
@@ -266,16 +268,25 @@ function sitesCarte() {
 function dessinerCarte() {
   initCarte();
   const S = sitesCarte(), unSite = !!$('selCarte').value;
-  $('legPoi').style.display = unSite ? '' : 'none';
-  $('titreCarte').innerHTML = `<img src="${ENTETE}" style="width:100%;max-height:28mm;object-fit:contain"><h2 style="margin:2mm 0;color:#0b3d6e;font-size:15px">${unSite ? `Carte du site ${esc(S[0].nom_site)} (${esc(S[0].id_fiche || '')}) – ${esc(S[0].ville_territoire || '')}, ZS ${esc(S[0].zone_sante || '')}` : `Carte de localisation des sites et centres collectifs de PDI – ${esc(filtreTexte())}`}</h2><div style="font-size:10px">${S.length} site(s) · édition du ${new Date().toLocaleDateString('fr-FR')} · Source : base centrale CNR Nord-Kivu</div>`;
+  $('selPoi').disabled = !unSite; if (!unSite) $('selPoi').value = '';
+  const tp = $('selPoi').value, TP_RE = {latrine: /latrine/i, douche: /douche/i, eau: /eau/i, isolement: /isolement/i};
+  const garderPoi = p => !tp ? true : tp === 'aucun' ? false : tp === 'autre' ? !/latrine|douche|eau|isolement/i.test(p.type || '') : TP_RE[tp].test(p.type || '');
+  const tpTxt = !tp ? '' : tp === 'aucun' ? ' – contour seul' : ' – ' + $('selPoi').selectedOptions[0].text.replace(' seulement', '');
+  $('legPoi').style.display = unSite && tp !== 'aucun' ? '' : 'none';
+  $('titreCarte').innerHTML = `<img src="${ENTETE}" style="width:100%;max-height:28mm;object-fit:contain"><h2 style="margin:2mm 0;color:#0b3d6e;font-size:15px">${unSite ? `Carte du site ${esc(S[0].nom_site)}${esc(tpTxt)} (${esc(S[0].id_fiche || '')}) – ${esc(S[0].ville_territoire || '')}, ZS ${esc(S[0].zone_sante || '')}` : `Carte de localisation des sites et centres collectifs de PDI – ${esc(filtreTexte())}`}</h2><div style="font-size:10px">${S.length} site(s) · édition du ${new Date().toLocaleDateString('fr-FR')} · Source : base centrale CNR Nord-Kivu</div>`;
   $('listeCarte').innerHTML = S.length ? `<h3 style="color:#0b3d6e">Liste des sites (${S.length})</h3><table class="t"><tr><th>N°</th><th>Site / centre collectif</th><th>Identifiant</th><th>Ville / Territoire</th><th>Zone de Santé</th><th>Ménages</th><th>Individus</th><th>Superficie (m²)</th><th>Alertes</th></tr>` +
     S.map(r => `<tr><td class="n">${r._n}</td><td><b>${esc(r.nom_site)}</b></td><td>${esc(r.id_fiche || 'non envoyée')}</td><td>${esc(r.ville_territoire)}</td><td>${esc(r.zone_sante)}</td><td class="n">${fmt(r._ind.menages)}</td><td class="n">${fmt(r._ind.individus)}</td><td class="n">${fmt(r._ind.superficie)}</td><td>${r._al.map(a => `<span class="badge">${esc(a)}</span>`).join('') || '–'}</td></tr>`).join('') + '</table>' : '<div class="vide">Importez le CSV téléchargé depuis Google Sheets (onglet Fiches) ou un GeoJSON exporté par l\'application.</div>';
+  if (unSite && tp !== 'aucun') {
+    const P = S[0]._pois.filter(garderPoi);
+    $('listeCarte').innerHTML += `<h3 style="color:#0b3d6e">Points d'intérêt${esc(tpTxt)} (${P.length})</h3>` + (P.length ? `<table class="t"><tr><th>N°</th><th>Type</th><th>Précision</th><th>Portes</th><th>Réservé à</th><th>Éclairé</th><th>État</th><th>Bloc</th><th>Coordonnées</th></tr>` +
+      P.map((p, i) => `<tr><td class="n">${i + 1}</td><td>${esc(p.type)}</td><td>${esc(p.type_point_eau || p.precision_type || '')}</td><td class="n">${esc(p.portes || '')}</td><td>${esc(p.usage || '')}</td><td>${esc(p.eclaire || '')}</td><td>${esc(p.etat || '')}</td><td>${esc(p.bloc || '')}</td><td>${p.lat != null ? p.lat.toFixed(6) + ', ' + p.lng.toFixed(6) : ''}</td></tr>`).join('') + '</table>' : '<p>Aucun point de ce type relevé pour ce site.</p>');
+  }
   if (!carte) return;
   couche.clearLayers();
   S.forEach(r => {
     const coul = r._al.length ? '#b00020' : '#0b3d6e';
     r._contours.filter(c => c.points.length >= 3).forEach(c => L.polygon(c.points, {color: c.type === 'bloc' ? '#ef6c00' : coul, weight: c.type === 'bloc' ? 1.5 : 2.5, fillOpacity: .12}).bindTooltip(`${c.type === 'bloc' ? 'Bloc' : 'Site'} : ${esc(c.nom)}`).addTo(couche));
-    if (unSite) r._pois.forEach(p => {
+    if (unSite) r._pois.filter(garderPoi).forEach(p => {
       if (p.lat == null) return;
       const sty = POI_STYLE.find(x => x[0].test(p.type || ''));
       L.marker([p.lat, p.lng], {icon: L.divIcon({className: '', html: `<div style="width:20px;height:20px;border-radius:10px;background:${sty[2]};border:3px solid ${ETAT_COL[p.etat] || '#000'};color:#fff;font:bold 10px Arial;display:flex;align-items:center;justify-content:center">${sty[1]}</div>`, iconSize: [20, 20], iconAnchor: [10, 10]})})
@@ -521,6 +532,7 @@ $('bVider').onclick = () => { lignes = []; $('etat').textContent = ''; rafraichi
 ['fVille', 'fZs', 'fAlerte'].forEach(id => $(id).onchange = rafraichir);
 $('selFiche').onchange = dessinerFiches;
 $('selCarte').onchange = dessinerCarte;
+$('selPoi').onchange = dessinerCarte;
 function imprimer(cls) { document.body.classList.add(cls); setTimeout(() => { window.print(); }, 300); }
 window.addEventListener('afterprint', () => { document.body.classList.remove('p-fiches', 'p-carte'); if (carte) carte.invalidateSize(); });
 $('bImpFiches').onclick = () => { if (!sites().length) return alert('Aucun site à imprimer.'); imprimer('p-fiches'); };
